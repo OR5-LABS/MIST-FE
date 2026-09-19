@@ -2,7 +2,7 @@
 // agni_core.sv — RV32IMF, MULTI-CYCLE core. "Agni" (fire) is the AstraV family's
 // floating-point-capable embedded class: a Kavacha-style FSM extended with the
 // single-precision F extension, wiring in the verified combinational
-// `astrav_fpu` plus a 32-entry f-register file and a local FCSR (frm/fflags).
+// `nandaka_fpu` plus a 32-entry f-register file and a local FCSR (frm/fflags).
 //
 //   FETCH -> EXEC -> { alu/branch/jump/store/csr/system/FP-arith -> FETCH
 //                      load/FLW -> LOAD -> FETCH
@@ -13,14 +13,14 @@
 // datapath but source/sink the f-register file. Aligned accesses only.
 //
 // Reuses the family's verified leaf cells (ALU, muldiv, x-regfile, CSR) plus the
-// independently golden-verified astrav_fpu. RV32IM behaviour is identical to
+// independently golden-verified nandaka_fpu. RV32IM behaviour is identical to
 // Kavacha; F is additive. Verified by sw/fp_test.S (self-checking, bit-exact).
 // ============================================================================
 `include "gandiva_pkg.sv"
 
 module agni_core
   import gandiva_pkg::*;
-  import astrav_fpu_pkg::*;
+  import nandaka_fpu_pkg::*;
 #(
   parameter logic [XLEN-1:0] RESET_PC = 32'h0000_0000
 )(
@@ -346,7 +346,7 @@ module agni_core
   wire [XLEN-1:0] fpu_a = d_fp_use_xrs1 ? rdata1 : frdata1;
   wire [XLEN-1:0] fpu_y;
   wire [4:0]      fpu_flags;
-  astrav_fpu #(.DIVSQRT(0)) u_fpu (   // FDIV/FSQRT handled by the iterative unit
+  nandaka_fpu #(.DIVSQRT(0)) u_fpu (   // FDIV/FSQRT handled by the iterative unit
     .op(fpu_op_e'(d_fp_op)), .rm(eff_rm), .a(fpu_a), .b(frdata2), .c(frdata3), .y(fpu_y), .flags(fpu_flags)
   );
 
@@ -354,7 +354,7 @@ module agni_core
   wire         fds_busy, fds_done;
   wire [XLEN-1:0] fds_y;
   wire [4:0]   fds_flags;
-  astrav_fdivsqrt u_fds (
+  nandaka_fdivsqrt u_fds (
     .clk(clk), .rst(rst),
     .start(state==S_EXEC && d_is_fds && !ex_trap),
     .is_sqrt(d_fds_sqrt), .rm(eff_rm), .a(frdata1), .b(frdata2),

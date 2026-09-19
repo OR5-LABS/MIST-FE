@@ -21,7 +21,7 @@ The family's floating-point embedded core: a small multi-cycle design for contro
 ## Microarchitecture
 
 - Multi-cycle FSM in the style of Kavacha: `FETCH → EXEC → {LOAD | MD} → FETCH`.
-- Single-precision FP arithmetic uses the combinational `astrav_fpu` and retires straight from EXEC.
+- Single-precision FP arithmetic uses the combinational `nandaka_fpu` and retires straight from EXEC.
 - 32-entry f-register file and a local FCSR (`frm`, `fflags`); `FLW`/`FSW` reuse the integer load/store path.
 - Aligned memory accesses only.
 
@@ -48,12 +48,13 @@ Recorded in an Ubuntu 24.04 container (Icarus Verilog 12, GCC 13.2 for RISC-V) o
 
 - No double precision (D).
 - Aligned accesses only.
+- Subnormal *results* are flushed to zero in add, multiply, fused multiply-add and divide/square-root, which is not IEEE-754/RISC-V compliant; subnormal inputs are handled.
 - No riscv-arch-test (RISCOF) results, riscv-formal proofs, coverage data, FPGA timing closure or ASIC results are published yet.
 
 ## Vendored dependencies
 
 - Stateless datapath leaf cells from the AstraV-era Gandiva (ALU, multiply/divide, register file, immediate generator and related packages) are vendored in `shared/gandiva/rtl/`. They are an older snapshot and are **not** kept in sync with [OR5-LABS/gandiva](https://github.com/OR5-LABS/gandiva).
-- Kavacha's debug module and the AstraV FPU (`shared/kavacha/rtl/`, `shared/fpu/rtl/`) are vendored.
+- Kavacha's debug module and the Nandaka FPU (`shared/kavacha/rtl/`, `shared/fpu/rtl/`) are vendored.
 - Common test programs, linker script and `bin2hex.py` from the AstraV tree are vendored in `shared/sw/`.
 
 ## Design notes

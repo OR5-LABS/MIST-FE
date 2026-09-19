@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build & run Agni (multi-cycle RV32IMF) under Icarus Verilog.
 #   ./build.sh [sim|fptest|clean]
-# Reuses gandiva leaf cells + the golden-verified astrav_fpu.
+# Reuses gandiva leaf cells + the golden-verified nandaka_fpu.
 set -euo pipefail
 cd "$(dirname "$0")"
 IVL="${IVERILOG:-iverilog}"; VVP="${VVP:-vvp}"
@@ -25,7 +25,7 @@ if [[ "$ACTION" == "rvfi" ]]; then
     "$G/gandiva_pkg.sv" "$G/gandiva_alu.sv" "$G/gandiva_regfile.sv" \
     "$G/gandiva_muldiv.sv" "$G/gandiva_csr.sv" \
     "$G/gandiva_immgen.sv" "$G/gandiva_branch.sv" \
-    "$FPU/astrav_fpu.sv" "$FPU/astrav_fdivsqrt.sv" "$DBG" \
+    "$FPU/nandaka_fpu.sv" "$FPU/nandaka_fdivsqrt.sv" "$DBG" \
     rtl/agni_fregfile.sv rtl/agni_core.sv rtl/agni_soc.sv tb/tb_agni_rvfi.sv
   "$VVP" sim/tb_agni_rvfi +IMEM=build/fp_test.hex
   exit 0
@@ -37,7 +37,7 @@ if [[ "$ACTION" == "debug" ]]; then
     "$G/gandiva_pkg.sv" "$G/gandiva_alu.sv" "$G/gandiva_regfile.sv" \
     "$G/gandiva_muldiv.sv" "$G/gandiva_csr.sv" \
     "$G/gandiva_immgen.sv" "$G/gandiva_branch.sv" \
-    "$FPU/astrav_fpu.sv" "$FPU/astrav_fdivsqrt.sv" "$DBG" \
+    "$FPU/nandaka_fpu.sv" "$FPU/nandaka_fdivsqrt.sv" "$DBG" \
     rtl/agni_fregfile.sv rtl/agni_core.sv rtl/agni_soc.sv tb/tb_agni_debug.sv
   "$VVP" sim/tb_agni_debug
   exit 0
@@ -48,7 +48,7 @@ echo "Compiling RTL..."
   "$G/gandiva_pkg.sv" "$G/gandiva_alu.sv" "$G/gandiva_regfile.sv" \
   "$G/gandiva_muldiv.sv" "$G/gandiva_csr.sv" \
   "$G/gandiva_immgen.sv" "$G/gandiva_branch.sv" \
-  "$FPU/astrav_fpu.sv" "$FPU/astrav_fdivsqrt.sv" "$DBG" \
+  "$FPU/nandaka_fpu.sv" "$FPU/nandaka_fdivsqrt.sv" "$DBG" \
   rtl/agni_fregfile.sv rtl/agni_core.sv rtl/agni_soc.sv tb/tb_agni.sv
 
 if [[ "$ACTION" == "fptest" || "$ACTION" == "sim" ]]; then
