@@ -10,7 +10,9 @@
 //
 // FP arithmetic is single-cycle (the FPU is combinational), so it retires
 // directly out of EXEC like an ALU op. FLW/FSW reuse the integer load/store
-// datapath but source/sink the f-register file. Aligned accesses only.
+// datapath but source/sink the f-register file. Misaligned data accesses are
+// completed in hardware as two beats (S_LOAD2 / S_STORE2), so they never trap;
+// a jump or taken branch to a target with bit 1 set does trap (IALIGN = 32).
 //
 // Reuses the family's verified leaf cells (ALU, muldiv, x-regfile, CSR) plus the
 // independently golden-verified nandaka_fpu. RV32IM behaviour is identical to
@@ -447,8 +449,16 @@ module agni_core
 
   // a valid AMO is flagged illegal by the base decoder (unknown opcode) — undo it
   wire illegal_i = (d_illegal && !amo_valid) | fp_rm_illegal;
-  wire ex_trap = (state==S_EXEC) && (illegal_i | d_is_ecall | (d_is_ebreak & ~dcsr_ebreakm));
+  // IALIGN = 32 (no C extension): a jump/branch to a target whose bit 1 is set
+  // raises instruction-address-misaligned on the control-transfer instruction
+  // itself, before rd is written (JALR already masks bit 0).
+  wire [XLEN-1:0] jalr_t    = (rdata1 + id_imm) & ~32'd1;
+  wire [XLEN-1:0] cf_target = d_is_jalr ? jalr_t : (pc + id_imm);
+  wire            cf_taken  = d_is_jal | d_is_jalr | (d_is_branch & br_taken);
+  wire            misfetch  = cf_taken & cf_target[1];
+  wire ex_trap = (state==S_EXEC) && (illegal_i | misfetch | d_is_ecall | (d_is_ebreak & ~dcsr_ebreakm));
   wire [3:0] ex_cause = illegal_i ? CAUSE_ILLEGAL :
+                        misfetch  ? CAUSE_MISFETCH :
                         d_is_ecall ? CAUSE_ECALL_M : CAUSE_BREAKPOINT;
   logic [XLEN-1:0] mtvec_w, mepc_w;
   logic [XLEN-1:0] seq_next;
@@ -478,7 +488,7 @@ module agni_core
     .trap_cause(ex_trap ? ex_cause : irq_cause),
     .trap_interrupt(take_irq),
     .trap_epc(ex_trap ? pc : seq_next),
-    .trap_tval(illegal_i ? instr : 32'b0),
+    .trap_tval(illegal_i ? instr : misfetch ? cf_target : 32'b0),
     .irq_timer(irq_timer), .irq_soft(irq_soft), .irq_ext(irq_ext),
     .mret(commit && d_is_mret), .retire(commit),
     .mtvec_o(mtvec_w), .mepc_o(mepc_w),
@@ -566,7 +576,6 @@ module agni_core
                   ((state==S_LOAD || state==S_LOAD2) && d_is_flw));
 
   // ---- next PC -------------------------------------------------------------
-  wire [XLEN-1:0] jalr_t = (rdata1 + id_imm) & ~32'd1;
   always_comb begin
     seq_next = pc + 32'd4;
     if (commit) begin

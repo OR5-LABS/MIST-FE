@@ -1,8 +1,10 @@
 // ============================================================================
 // agni_soc.sv — Minimal SoC wrapper for the RV32IMF Agni core.
 // Address map matches the family: IMEM @0, tohost @0x2000_0000,
-// CLINT @0x0200_xxxx, DRAM @0x8000_0000. Unified read memory (loads can read
-// the low IMEM region where GCC places .rodata).
+// CLINT @0x0200_xxxx, DRAM @0x8000_0000. The low IMEM region is one unified
+// read/write memory: the core fetches from it and may also load from and store
+// to it (that is where GCC places .rodata and, for the riscv-tests images, the
+// test data).
 //
 // Includes the RISC-V Debug Module + JTAG DTM (reuses kavacha_debug — the
 // transport/DM is core-agnostic; IDCODE identifies Agni). Debug can inspect and
@@ -114,7 +116,7 @@ module agni_soc
   assign tohost    = tohost_r;
   assign tohost_we = tohost_we_r;
 
-  wire [XLEN-1:0] cur_word = dram[dram_idx];
+  wire [XLEN-1:0] cur_word = in_dram ? dram[dram_idx] : imem[imem_didx];
   wire [XLEN-1:0] merged_word = {
     dmem_be[3] ? dmem_wdata[31:24] : cur_word[31:24],
     dmem_be[2] ? dmem_wdata[23:16] : cur_word[23:16],
@@ -131,6 +133,10 @@ module agni_soc
     end
     if (dmem_we) begin
       if (in_dram) dram[dram_idx] <= merged_word;
+      // the low region is one unified RAM: the core fetches from it, reads
+      // .rodata out of it and (like the debug module's system-bus port below)
+      // may also write it. Stores there used to be dropped silently.
+      else if (in_imem) imem[imem_didx] <= merged_word;
       else if (in_clint) begin
         if (dmem_addr[15:0]==16'h0000) msip           <= dmem_wdata[0];
         if (dmem_addr[15:0]==16'h4000) mtimecmp[31:0]  <= dmem_wdata;
