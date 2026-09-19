@@ -111,6 +111,14 @@ module gandiva_csr
   wire is_pmpaddr = (csr_addr[11:4] == 8'h3B);                 // 0x3B0..0x3BF
   wire is_pmpcfg  = (csr_addr[11:2] == 10'h0E8);               // 0x3A0..0x3A3
 
+  // mstatus.MPP is WARL: the only legal values are the implemented privileges,
+  // i.e. M (and U when U_MODE). An illegal write leaves M.
+  wire [1:0] wr_mpp = (U_MODE && csr_wdata[12:11] == 2'b00) ? 2'b00 : 2'b11;
+  // mcycle / minstret are writable; the write wins over this cycle's increment.
+  wire csr_cnt_we  = csr_we && !trap_set && !mret;
+  wire wr_mcycle   = csr_cnt_we && (csr_addr == CSR_MCYCLE   || csr_addr == CSR_MCYCLEH);
+  wire wr_minstret = csr_cnt_we && (csr_addr == CSR_MINSTRET || csr_addr == CSR_MINSTRETH);
+
   // misa is supplied by the MISA_VAL parameter (per-core true ISA advertisement).
 
   // hoisted const part-selects (must be continuous assigns under iverilog 12)
@@ -204,8 +212,8 @@ module gandiva_csr
       pmpaddr_r <= '0;
       mseccfg   <= 3'b0;
     end else begin
-      mcycle <= mcycle + 1'b1;
-      if (retire) minstret <= minstret + 1'b1;
+      if (!wr_mcycle)               mcycle   <= mcycle + 1'b1;
+      if (retire && !wr_minstret)   minstret <= minstret + 1'b1;
 
       // ---- Zihpm: each programmable counter increments when its selected event
       //      occurs this cycle. A same-cycle software write (below) overrides.
@@ -247,13 +255,18 @@ module gandiva_csr
           mseccfg[2] <= csr_wdata[2];                // RLB
         end
         else unique case (csr_addr)
-          CSR_MSTATUS  : mstatus  <= csr_wdata;
+          CSR_MSTATUS  : mstatus  <= {csr_wdata[31:13], wr_mpp, csr_wdata[10:0]};
           CSR_MIE      : mie      <= csr_wdata;
           CSR_MTVEC    : mtvec    <= csr_wdata;
           CSR_MSCRATCH : mscratch <= csr_wdata;
           CSR_MEPC     : mepc     <= csr_wdata;
           CSR_MCAUSE   : mcause   <= csr_wdata;
           CSR_MTVAL    : mtval    <= csr_wdata;
+          // performance counters (the increment above is suppressed on a write)
+          CSR_MCYCLE   : mcycle[31:0]    <= csr_wdata;
+          CSR_MCYCLEH  : mcycle[63:32]   <= csr_wdata;
+          CSR_MINSTRET : minstret[31:0]  <= csr_wdata;
+          CSR_MINSTRETH: minstret[63:32] <= csr_wdata;
           // Zihpm programmable counters + event selectors (writable)
           CSR_MHPMCOUNTER3 : mhpmcounter[3][31:0]  <= csr_wdata;
           CSR_MHPMCOUNTER4 : mhpmcounter[4][31:0]  <= csr_wdata;

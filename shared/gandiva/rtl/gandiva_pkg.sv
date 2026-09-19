@@ -66,6 +66,7 @@ package gandiva_pkg;
   } wb_sel_e;
 
   // ---- Trap causes (mcause, interrupt bit = 0) ----------------------------
+  localparam logic [3:0] CAUSE_MISFETCH  = 4'd0;   // instruction address misaligned
   localparam logic [3:0] CAUSE_ILLEGAL    = 4'd2;
   localparam logic [3:0] CAUSE_BREAKPOINT = 4'd3;
   localparam logic [3:0] CAUSE_ECALL_M    = 4'd11;

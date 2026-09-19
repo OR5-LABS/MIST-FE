@@ -1,11 +1,34 @@
 #!/usr/bin/env bash
 # Build & run Agni (multi-cycle RV32IMF) under Icarus Verilog.
-#   ./build.sh [sim|fptest|clean]
+#   ./build.sh [sim|fptest|roundtest|rvfi|debug|clean]
 # Reuses gandiva leaf cells + the golden-verified nandaka_fpu.
+# The testbenches end with $finish, so vvp exits 0 whatever the result: every
+# run goes through run_sim(), which fails the script unless the testbench
+# printed a pass verdict and no failure line.
 set -euo pipefail
 cd "$(dirname "$0")"
 IVL="${IVERILOG:-iverilog}"; VVP="${VVP:-vvp}"
 ACTION="${1:-sim}"
+status=0
+
+# run_sim <label> <vvp args...> - run a simulation, keep its log in build/ and
+# check the verdict: a FAIL / TIMEOUT / MISMATCH / FATAL / ERROR line, a nonzero
+# error count, a simulator error exit, or no PASS verdict at all all fail.
+run_sim() {
+  local label="$1"; shift
+  local log="build/${label}.log" rc
+  set +e
+  "$VVP" "$@" 2>&1 | tee "$log"; rc=${PIPESTATUS[0]}
+  set -e
+  if [ "$rc" -ne 0 ]; then
+    echo "[CHECK] $label: simulator exited $rc"; status=1
+  elif grep -qaE '\[TB\] FAIL|\[DBG\] FAIL|RVFI: FAIL|DEBUG: FAIL|TIMEOUT|MISMATCH|FATAL|ERROR|errors=[1-9]' "$log"; then
+    echo "[CHECK] $label: the testbench reported a failure (see $log)"; status=1
+  elif ! grep -qaE '\[TB\] PASS|RVFI: PASS|DEBUG: PASS' "$log"; then
+    echo "[CHECK] $label: no pass verdict from the testbench (see $log)"; status=1
+  fi
+}
+
 G=shared/gandiva/rtl
 FPU=shared/fpu/rtl
 DBG=shared/kavacha/rtl/kavacha_debug.sv     # core-agnostic JTAG DTM + Debug Module
@@ -27,8 +50,8 @@ if [[ "$ACTION" == "rvfi" ]]; then
     "$G/gandiva_immgen.sv" "$G/gandiva_branch.sv" \
     "$FPU/nandaka_fpu.sv" "$FPU/nandaka_fdivsqrt.sv" "$DBG" \
     rtl/agni_fregfile.sv rtl/agni_core.sv rtl/agni_soc.sv tb/tb_agni_rvfi.sv
-  "$VVP" sim/tb_agni_rvfi +IMEM=build/fp_test.hex
-  exit 0
+  run_sim rvfi sim/tb_agni_rvfi +IMEM=build/fp_test.hex
+  exit $status
 fi
 
 if [[ "$ACTION" == "debug" ]]; then
@@ -39,8 +62,8 @@ if [[ "$ACTION" == "debug" ]]; then
     "$G/gandiva_immgen.sv" "$G/gandiva_branch.sv" \
     "$FPU/nandaka_fpu.sv" "$FPU/nandaka_fdivsqrt.sv" "$DBG" \
     rtl/agni_fregfile.sv rtl/agni_core.sv rtl/agni_soc.sv tb/tb_agni_debug.sv
-  "$VVP" sim/tb_agni_debug
-  exit 0
+  run_sim debug sim/tb_agni_debug
+  exit $status
 fi
 
 echo "Compiling RTL..."
@@ -59,7 +82,7 @@ if [[ "$ACTION" == "fptest" || "$ACTION" == "sim" ]]; then
   "$OBJCOPY" -O binary -j .text build/fp_test.elf build/fp_test.bin
   python shared/sw/bin2hex.py build/fp_test.bin build/fp_test.hex
   echo "Running directed FP test on Agni..."
-  "$VVP" sim/tb_agni +IMEM=build/fp_test.hex
+  run_sim fptest sim/tb_agni +IMEM=build/fp_test.hex
 fi
 
 if [[ "$ACTION" == "roundtest" || "$ACTION" == "sim" ]]; then
@@ -70,5 +93,7 @@ if [[ "$ACTION" == "roundtest" || "$ACTION" == "sim" ]]; then
   "$OBJCOPY" -O binary -j .text build/fp_round_test.elf build/fp_round_test.bin
   python shared/sw/bin2hex.py build/fp_round_test.bin build/fp_round_test.hex
   echo "Running dynamic-rounding test on Agni..."
-  "$VVP" sim/tb_agni +IMEM=build/fp_round_test.hex
+  run_sim roundtest sim/tb_agni +IMEM=build/fp_round_test.hex
 fi
+
+exit $status
