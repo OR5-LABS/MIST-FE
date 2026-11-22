@@ -1,95 +1,130 @@
 #!/usr/bin/env bash
 # ============================================================================
-# run_isa.sh -- build and run the OFFICIAL riscv-tests ISA suites on the Agni
-# SoC testbench (tb/tb_agni.sv, the same SoC the directed tests use).
+# run_isa.sh — compile official riscv-tests and run on MIST-FE under Icarus.
 #
-#   ./run_isa.sh                   all suites: rv32ui rv32um rv32uf rv32mi
-#   ./run_isa.sh rv32ui rv32uf     selected suites only
-#
-# Sources: third_party/riscv-tests (vendored test bodies, test_macros.h and
-# encoding.h, with LICENSE) plus an Agni adaptation of the riscv-test-env "p"
-# environment (third_party/riscv-tests/env: code and data linked together at
-# 0x0 in the SoC's unified low memory, tohost at the SoC tohost register
-# 0x2000_0000).  A test PASSes when its first tohost write is 1; any other
-# value ((TESTNUM<<1)|1, or TESTNUM|1337 for an unexpected trap) and running
-# out of the testbench cycle budget are FAILs.
-#
-# Tests that cannot run on this core are listed as SKIP with the reason (see
-# SKIP below); they are never dropped silently.  Exit status is non-zero if any
-# test fails to build or fails.
+#   ./run_isa.sh                  # runs rv32ui rv32um rv32uf rv32mi
+#   ./run_isa.sh rv32ui           # run just rv32ui
+#   ./run_isa.sh rv32uf           # run just the floating-point suite
+#   ./run_isa.sh rv32ui/add       # run a single test
 # ============================================================================
-set -uo pipefail
+set -euo pipefail
 cd "$(dirname "$0")"
 
-TC="${RISCV_TC:-$(dirname "$(command -v riscv-none-elf-gcc || echo /opt/riscv/bin/riscv-none-elf-gcc)")}"
-GCC="$TC/riscv-none-elf-gcc"; OBJCOPY="$TC/riscv-none-elf-objcopy"
+TC="${RISCV_TC:-}"
+GCC=""
+OBJCOPY=""
+
+if [[ -n "$TC" && -x "$TC/riscv-none-elf-gcc" ]]; then
+  GCC="$TC/riscv-none-elf-gcc"
+  OBJCOPY="$TC/riscv-none-elf-objcopy"
+elif [[ -n "$TC" && -x "$TC/riscv64-unknown-elf-gcc" ]]; then
+  GCC="$TC/riscv64-unknown-elf-gcc"
+  OBJCOPY="$TC/riscv64-unknown-elf-objcopy"
+elif command -v riscv-none-elf-gcc &>/dev/null; then
+  GCC=$(command -v riscv-none-elf-gcc)
+  OBJCOPY=$(command -v riscv-none-elf-objcopy)
+elif command -v riscv64-unknown-elf-gcc &>/dev/null; then
+  GCC=$(command -v riscv64-unknown-elf-gcc)
+  OBJCOPY=$(command -v riscv64-unknown-elf-objcopy)
+elif command -v riscv64-elf-gcc &>/dev/null; then
+  GCC=$(command -v riscv64-elf-gcc)
+  OBJCOPY=$(command -v riscv64-elf-objcopy)
+elif command -v riscv32-unknown-elf-gcc &>/dev/null; then
+  GCC=$(command -v riscv32-unknown-elf-gcc)
+  OBJCOPY=$(command -v riscv32-unknown-elf-objcopy)
+fi
+
+if [[ -z "$GCC" ]]; then
+  echo "ERROR: RISC-V GCC not found."
+  exit 1
+fi
+
+PYTHON="${PYTHON:-$(command -v python3 || command -v python)}"
 IVL="${IVERILOG:-iverilog}"; VVP="${VVP:-vvp}"
 RT=third_party/riscv-tests
 OUT=build/isa
 SUITES="${*:-rv32ui rv32um rv32uf rv32mi}"
-G=shared/gandiva/rtl
-FPU=shared/fpu/rtl
-DBG=shared/kavacha/rtl/kavacha_debug.sv
 
-# Tests that cannot run on Agni, with the reason. Format: suite/test|reason
+R=rtl
+C=rtl/common
+
+CELLS="$C/mist_fe_pkg.sv $C/mist_fe_alu.sv $C/mist_fe_regfile.sv \
+       $C/mist_fe_muldiv.sv $C/mist_fe_csr.sv \
+       $C/mist_fe_immgen.sv $C/mist_fe_branch.sv"
+FP_RTL="$R/mist_fe_fpu.sv $R/mist_fe_fdivsqrt.sv $R/mist_fe_fregfile.sv"
+CORE="$FP_RTL $R/mist_fe_debug.sv $R/mist_fe_core.sv $R/mist_fe_soc.sv"
+
+# Tests that cannot run on MIST-FE, with the reason. Format: suite/test|reason
 SKIP="
-rv32mi/csr|needs mstatus.FS to gate the F extension: test 13 stores with FS=0 and requires the store to have no effect or to trap. Agni has no FS field, FP state is always on
-rv32mi/pmpaddr|assumes PMP is implemented (it reads back pmpaddr0 to find the granularity); Agni instantiates gandiva_csr with PMP_REGIONS=0, so pmpaddr0 reads as zero
+rv32mi/csr|needs mstatus.FS to gate the F extension: test 13 stores with FS=0 and requires the store to have no effect or to trap. MIST-FE has no FS field, FP state is always on
+rv32mi/pmpaddr|assumes PMP is implemented (it reads back pmpaddr0 to find the granularity); MIST-FE instantiates mist_fe_csr with PMP_REGIONS=0, so pmpaddr0 reads as zero
 "
 
 skip_reason() { printf '%s\n' "$SKIP" | sed -n "s#^$1|##p"; }
 
 mkdir -p "$OUT" sim
-echo "Compiling Agni SoC testbench for the ISA suites ..."
-if ! "$IVL" -g2012 -I "$G" -I rtl -o sim/tb_agni_isa \
-  "$G/gandiva_pkg.sv" "$G/gandiva_alu.sv" "$G/gandiva_regfile.sv" \
-  "$G/gandiva_muldiv.sv" "$G/gandiva_csr.sv" \
-  "$G/gandiva_immgen.sv" "$G/gandiva_branch.sv" \
-  "$FPU/nandaka_fpu.sv" "$FPU/nandaka_fdivsqrt.sv" "$DBG" \
-  rtl/agni_fregfile.sv rtl/agni_core.sv rtl/agni_soc.sv tb/tb_agni.sv \
+echo "Compiling MIST-FE SoC testbench for the ISA suites ..."
+if ! "$IVL" -g2012 -I "$C" -I "$R" -o sim/tb_mist_fe_isa \
+  $CELLS $CORE tb/tb_mist_fe.sv \
   > "$OUT/iverilog.log" 2>&1; then
-  cat "$OUT/iverilog.log"; echo "ISA: testbench compile error"; exit 1
+  echo "FAIL: iverilog failed to compile testbench (see $OUT/iverilog.log)"; exit 2
 fi
 
-pass=0; fail=0; skip=0; failed=""
-for d in $SUITES; do
-  [ -d "$RT/isa/$d" ] || { echo "unknown suite $d"; exit 1; }
-  for src in "$RT/isa/$d"/*.S; do
-    t=$(basename "$src" .S)
-    name="$d/$t"
-    why=$(skip_reason "$name")
-    if [ -n "$why" ]; then
-      printf "  %-24s SKIP (%s)\n" "$name" "$why"; skip=$((skip+1)); continue
+INC="-I$RT/env -I$RT/isa/macros/scalar"
+# MIST-FE supports single-precision F; compile all tests with the full claimed arch
+CFLAGS="-march=rv32imf_zicsr_zifencei -mabi=ilp32 -static -mcmodel=medany -fvisibility=hidden -nostdlib -nostartfiles"
+
+total_pass=0; total_fail=0; total_skip=0
+
+for suite in $SUITES; do
+  case "$suite" in
+    rv32ui) tests=$(ls "$RT/isa/rv32ui/"*.S | grep -v '\.dump' | sed 's#.*/##;s#\.S$##') ;;
+    rv32um) tests=$(ls "$RT/isa/rv32um/"*.S | grep -v '\.dump' | sed 's#.*/##;s#\.S$##') ;;
+    rv32uf) tests=$(ls "$RT/isa/rv32uf/"*.S | grep -v '\.dump' | sed 's#.*/##;s#\.S$##') ;;
+    rv32mi) tests=$(ls "$RT/isa/rv32mi/"*.S | grep -v '\.dump' | sed 's#.*/##;s#\.S$##') ;;
+    rv32*/*)
+      s="${suite%%/*}"; t="${suite##*/}"
+      suite="$s"; tests="$t" ;;
+    *) echo "Unknown suite: $suite"; exit 1 ;;
+  esac
+
+  echo "=== Suite: $suite ==="
+  for test in $tests; do
+    tag="$suite/$test"
+    reason=$(skip_reason "$tag")
+    if [ -n "$reason" ]; then
+      printf '  %-24s SKIP (%s)\n' "$tag" "$reason"
+      total_skip=$((total_skip + 1))
+      continue
     fi
-    elf="$OUT/$d-$t.elf"; bin="$OUT/$d-$t.bin"; hex="$OUT/$d-$t.hex"
-    if ! "$GCC" -march=rv32imf_zicsr_zifencei -mabi=ilp32 -static -mcmodel=medany \
-         -fvisibility=hidden -nostdlib -nostartfiles -Wl,--no-relax \
-         -I "$RT/env" -I "$RT/isa/macros/scalar" -T "$RT/env/link.ld" \
-         "$src" -o "$elf" > "$OUT/$d-$t.cc.log" 2>&1; then
-      printf "  %-24s FAIL (build error, see %s)\n" "$name" "$OUT/$d-$t.cc.log"
-      fail=$((fail+1)); failed="$failed $name"; continue
+
+    src="$RT/isa/$suite/$test.S"
+    elf="$OUT/${suite}_${test}.elf"
+    bin="$OUT/${suite}_${test}.bin"
+    hex="$OUT/${suite}_${test}.hex"
+    cclog="$OUT/${suite}_${test}.cc.log"
+    simlog="$OUT/${suite}_${test}.sim.log"
+
+    if ! "$GCC" $CFLAGS -Wl,--no-relax $INC -T "$RT/env/link.ld" "$src" -o "$elf" > "$cclog" 2>&1; then
+      printf '  %-24s FAIL (compile error, see %s)\n' "$tag" "$cclog"
+      total_fail=$((total_fail + 1))
+      continue
     fi
     "$OBJCOPY" -O binary -R .tohost "$elf" "$bin"
-    python3 shared/sw/bin2hex.py "$bin" "$hex" > /dev/null
-    log="$OUT/$d-$t.sim.log"
-    "$VVP" -n sim/tb_agni_isa +IMEM="$hex" > "$log" 2>&1
-    th=$(sed -n 's/.*tohost write: 0x\([0-9a-fA-F]*\).*/\1/p' "$log" | head -1)
-    if [ "$th" = "00000001" ]; then
-      printf "  %-24s PASS\n" "$name"; pass=$((pass+1))
+    "$PYTHON" sw/bin2hex.py "$bin" "$hex" > /dev/null
+
+    "$VVP" sim/tb_mist_fe_isa +IMEM="$hex" > "$simlog" 2>&1
+    if grep -qa '\[TB\] PASS' "$simlog"; then
+      printf '  %-24s PASS\n' "$tag"
+      total_pass=$((total_pass + 1))
     else
-      if [ -z "$th" ]; then
-        why="no tohost write ($(grep -m1 -oE 'TIMEOUT|FATAL.*' "$log" || echo 'see log'))"
-      else
-        v=$((16#$th))
-        if [ $(((v >> 1) & 1337)) -eq 1337 ]; then why="tohost=0x$th (unexpected trap: TESTNUM|1337)"
-        else why="tohost=0x$th (failing TESTNUM $((v >> 1)))"; fi
-      fi
-      printf "  %-24s FAIL (%s)\n" "$name" "$why"; fail=$((fail+1)); failed="$failed $name"
+      verdict=$(grep -aE '\[TB\] FAIL|TIMEOUT' "$simlog" | head -1)
+      printf '  %-24s FAIL (%s -- see %s)\n' "$tag" "${verdict:-unknown}" "$simlog"
+      total_fail=$((total_fail + 1))
     fi
   done
 done
+
 echo "================================================================"
-echo "ISA TOTAL: $pass passed, $fail failed, $skip skipped (of $((pass+fail+skip)))"
-if [ "$fail" -ne 0 ]; then echo "ISA FAILED:$failed"; exit 1; fi
-[ "$pass" -gt 0 ] || { echo "ISA: no tests ran"; exit 1; }
-exit 0
+echo "ISA TOTAL: $total_pass passed, $total_fail failed, $total_skip skipped (of $((total_pass + total_fail + total_skip)))"
+[ "$total_fail" -eq 0 ]

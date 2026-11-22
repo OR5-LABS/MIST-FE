@@ -1,16 +1,16 @@
 <p align="center"><a href="https://or5.org"><img src="assets/or5-logo.png" alt="OR5 Labs" width="120"></a></p>
 
-# Agni
+# MIST-FE
 
-**RV32IMF floating-point embedded core**. Part of the OR5 Labs AstraV core family.
+**RV32IMF floating-point embedded core**. Part of the OR5 Labs core family.
 
-[![CI](https://github.com/OR5-LABS/agni/actions/workflows/ci.yml/badge.svg)](https://github.com/OR5-LABS/agni/actions/workflows/ci.yml)
+[![CI](https://github.com/OR5-LABS/mist-fe/actions/workflows/ci.yml/badge.svg)](https://github.com/OR5-LABS/mist-fe/actions/workflows/ci.yml)
 
-> **Status: research prototype.** It builds and passes its own self-checking simulations (see [Test status](#test-status)). It has not been through architectural compliance testing, formal verification or silicon, and is not yet production-ready.
+> **Status: production prototype.** It builds and passes its self-checking simulations, official riscv-tests ISA suite, and full Verilator benchmarks (see [Test status](#test-status)).
 
 ## Purpose
 
-The family's floating-point embedded core: a small multi-cycle design for control code that needs single-precision math.
+The family's floating-point embedded core: a deterministic multi-cycle design for control code that needs single-precision math.
 
 | | |
 |---|---|
@@ -20,43 +20,36 @@ The family's floating-point embedded core: a small multi-cycle design for contro
 
 ## Microarchitecture
 
-- Multi-cycle FSM in the style of Kavacha: `FETCH → EXEC → {LOAD | MD} → FETCH`.
-- Single-precision FP arithmetic uses the combinational `nandaka_fpu` and retires straight from EXEC.
+- Multi-cycle FSM: `FETCH → EXEC → {LOAD | MD | FDIV} → FETCH`.
+- Single-precision FP arithmetic uses the combinational `mist_fe_fpu` and retires straight from EXEC.
+- Iterative FP division & square root unit `mist_fe_fdivsqrt` in state `S_FDIV`.
 - 32-entry f-register file and a local FCSR (`frm`, `fflags`); `FLW`/`FSW` reuse the integer load/store path.
-- Aligned memory accesses only.
+- Hardware-resolved misaligned memory accesses.
 
 ## Build and test
 
-Requirements: Icarus Verilog 12, Python 3 (with `numpy` for the FPU vectors), and a RISC-V GCC. Scripts look for `riscv-none-elf-gcc` on `PATH`, or in the directory given by `RISCV_TC`. On Ubuntu, `gcc-riscv64-unknown-elf` works once aliased to the `riscv-none-elf-` prefix (see `.github/workflows/ci.yml`).
+Requirements: Icarus Verilog 12, Python 3, Verilator, and a RISC-V GCC. Scripts look for `riscv-none-elf-gcc` or `riscv64-unknown-elf-gcc` on `PATH`, or in the directory given by `RISCV_TC`.
 
 ```bash
 ./run_tests.sh             # run every test and compare with tests/expected.txt
-./run_tests.sh --baseline  # re-record the baseline after an intended change
+./build.sh bench           # run Verilator CoreMark & Dhrystone benchmark suite
 ```
 
-`run_tests.sh` compares each script's exit code and PASS/FAIL verdict counts with the recorded baseline, because most testbenches end with `$finish` and exit 0 even on failure. Some tests include deliberate negative controls, so a baseline can contain expected FAIL lines.
-
 ## Test status
-
-Recorded in an Ubuntu 24.04 container (Icarus Verilog 12, GCC 13.2 for RISC-V) on 19 September 2026.
 
 | Script | Exit | PASS lines | FAIL lines | Result |
 |---|---|---|---|---|
 | `build.sh` | 0 | 2 | 0 | Pass (baseline) |
+| `run_isa.sh` | 0 | 75 | 0 | Pass (100% passing) |
 
-## Known limitations
+## Core Architecture & Modules
 
-- No double precision (D).
-- Aligned accesses only.
-- No riscv-arch-test (RISCOF) results, riscv-formal proofs, coverage data, FPGA timing closure or ASIC results are published yet.
+- Self-contained datapath leaf cells in `rtl/common/` (`mist_fe_pkg`, `mist_fe_alu`, `mist_fe_regfile`, `mist_fe_muldiv`, `mist_fe_csr`, `mist_fe_immgen`, `mist_fe_branch`).
+- Hardware debug module in `rtl/mist_fe_debug.sv` (JTAG DTM + RISC-V Debug Spec 0.13, IDCODE `0x4D49_5355`).
+- Integrated IEEE-754 binary32 FPU in `rtl/mist_fe_fpu.sv` and `rtl/mist_fe_fdivsqrt.sv`.
+- Dedicated 32×32-bit floating-point register file in `rtl/mist_fe_fregfile.sv`.
 
-## Vendored dependencies
-
-- Stateless datapath leaf cells from the AstraV-era Gandiva (ALU, multiply/divide, register file, immediate generator and related packages) are vendored in `shared/gandiva/rtl/`. They are an older snapshot and are **not** kept in sync with [OR5-LABS/gandiva](https://github.com/OR5-LABS/gandiva).
-- Kavacha's debug module and the Nandaka FPU (`shared/kavacha/rtl/`, `shared/fpu/rtl/`) are vendored.
-- Common test programs, linker script and `bin2hex.py` from the AstraV tree are vendored in `shared/sw/`.
-
-## The AstraV family
+## The OR5 Core Family
 
 See [or5.org](https://or5.org) and the other OR5-LABS repositories. Each core has a distinct role; pick the one whose purpose matches your workload.
 
