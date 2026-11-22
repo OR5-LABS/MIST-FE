@@ -1,16 +1,16 @@
-// riscv_test.h -- physical-memory, single-hart test environment for Agni.
+// riscv_test.h -- physical-memory, single-hart test environment for MIST-FE.
 //
 // Follows the structure of the official riscv-test-env "p" environment
 // (reset_vector -> trap_vector -> write_tohost, PASS/FAIL via ECALL, optional
 // mtvec_handler hook, RVTEST_RV32{U,M,UF} privilege/FP set-up).
-// Agni-specific adaptations:
+// MIST-FE-specific adaptations:
 //   * code and data are linked together at 0x0000_0000, the unified low memory
-//     of agni_soc (see link.ld);
+//     of mist_fe_soc (see link.ld);
 //   * the .tohost section is placed at 0x2000_0000, the SoC tohost register
-//     watched by tb/tb_agni.sv (1 = PASS, (TESTNUM<<1)|1 = FAIL);
-//   * INIT_PMP / INIT_SATP are omitted: Agni has no PMP and no MMU, and its
+//     watched by tb/tb_mist_fe.sv (1 = PASS, (TESTNUM<<1)|1 = FAIL);
+//   * INIT_PMP / INIT_SATP are omitted: MIST-FE has no PMP and no MMU, and its
 //     CSR file ignores writes to unimplemented CSRs instead of trapping;
-//   * stvec_handler delegation is omitted: Agni is machine-mode only.
+//   * stvec_handler delegation is omitted: MIST-FE is machine-mode only.
 // See ../LICENSE for the riscv-tests license.
 #ifndef _ENV_AGNI_PHYSICAL_SINGLE_CORE_H
 #define _ENV_AGNI_PHYSICAL_SINGLE_CORE_H
@@ -53,7 +53,7 @@
   li a0, MSTATUS_MPP;                                                   \
   csrs mstatus, a0;                                                     \
 
-/* Agni has no mstatus.FS gate on the F extension, but the official tests
+/* MIST-FE has no mstatus.FS gate on the F extension, but the official tests
    expect FS to be set; setting it is harmless and keeps the sequence. */
 #define RVTEST_FP_ENABLE                                                \
   li a0, MSTATUS_FS & (MSTATUS_FS >> 1);                                \

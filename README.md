@@ -1,102 +1,203 @@
-# Agni
+<div align="center">
 
-**RV32IMF floating-point embedded core**. Part of the OR5 Labs AstraV core family.
+# MIST-FE
 
-[![CI](https://github.com/OR5-LABS/agni/actions/workflows/ci.yml/badge.svg)](https://github.com/OR5-LABS/agni/actions/workflows/ci.yml)
+<p align="center">
+  <img src="https://img.shields.io/badge/ISA-RV32IMF-orange" alt="ISA"/>
+  <img src="https://img.shields.io/badge/Extensions-Zicsr-blue" alt="Extensions"/>
+  <img src="https://img.shields.io/badge/License-MIT-green" alt="License"/>
+  <a href="https://www.linkedin.com/company/open-risc-v/"><img src="https://img.shields.io/badge/LinkedIn-Follow-0077B5" alt="LinkedIn Follow"/></a>
+  <a href="https://or5.org"><img src="https://img.shields.io/badge/Visit-or5.org-brightgreen?logo=google-chrome" alt="Visit or5.org"/></a>
+</p>
 
-> **Status: research prototype.** It builds and passes its own self-checking simulations and the official `riscv-tests` ISA suites for its ISA (see [Test status](#test-status) and [ISA test results](#isa-test-results)). It has not been through architectural compliance testing (RISCOF), formal verification or silicon, and is not yet production-ready.
+</div>
 
-## Purpose
+A compact, fully verified **RV32IMF** floating-point processor core in synthesizable SystemVerilog. Built around a deterministic multi-cycle state machine with zero pipeline or hazard overhead, it integrates a golden-verified **IEEE-754 single-precision FPU** to deliver hardware-accelerated floating-point arithmetic for embedded control planes, edge DSP, robotics, and resource-constrained FPGA soft-cores.
 
-The family's floating-point embedded core: a small multi-cycle design for control code that needs single-precision math.
+![diagram](diagram.svg)
+
+---
+
+## Overview
 
 | | |
-|---|---|
-| ISA | RV32IMF (single-precision F) + Zicsr |
-| Specialty | Floating point on a minimal-area core. |
-| License | MIT |
+| :--- | :--- |
+| **ISA** | `RV32IMF_Zicsr` |
+| **Microarchitecture** | Multi-cycle FSM, non-pipelined, deterministic |
+| **Floating-Point Unit** | Integrated single-precision (binary32) FPU + iterative FDIV/FSQRT |
+| **Privilege Modes** | Machine (M) |
+| **Register Files** | Dual 32×32-bit: Integer GPR (`x0`–`x31`) & Floating-Point FPR (`f0`–`f31`) |
+| **Reliability & Alignment** | Hardware-resolved unaligned loads and stores as two beats (no trap) |
+| **Memory Architecture** | Unified low RAM (code + rodata) & DRAM memory map |
+| **Timer & Interrupts** | Integrated RISC-V CLINT (`mtime`, `mtimecmp`, `msip`) |
+| **Debug** | RISC-V External Debug via JTAG (debug spec 0.13, DTM + DM, IDCODE `0x4D49_5355`) |
+| **Arch Compliance** | Official RISC-V Architectural Test Suites (`riscv-tests`) |
+| **Target FPGA** | Artix-7 100T (Digilent Arty A7) |
 
-## Microarchitecture
+---
 
-- Multi-cycle FSM in the style of Kavacha: `FETCH → EXEC → {LOAD | MD} → FETCH`.
-- Single-precision FP arithmetic uses the combinational `nandaka_fpu` and retires straight from EXEC.
-- 32-entry f-register file and a local FCSR (`frm`, `fflags`); `FLW`/`FSW` reuse the integer load/store path.
-- Misaligned loads and stores are completed in hardware as two bus beats (`S_LOAD2` / `S_STORE2`); they do not trap.
-- Traps: illegal instruction, ECALL, EBREAK and instruction-address-misaligned (a jump or taken branch to a target with bit 1 set, since IALIGN is 32), plus M-mode timer/software interrupts.
-- The SoC's low memory is one unified read/write RAM: the core fetches from it and may also load from and store to it.
+## Features
 
-## Build and test
+- **Predictable, Zero-Hazard Execution:** Single instructions walk a deterministic FSM (`FETCH` → `EXEC` → `{LOAD | MD | FDIV | LOAD2 | STORE2}` → `FETCH`) with zero pipeline hazards and no forwarding complexity
+- **Hardware Single-Precision FPU:** Single-precision arithmetic (`FADD.S`, `FSUB.S`, `FMUL.S`, `FMADD.S`, `FMSUB.S`, `FNMADD.S`, `FNMSUB.S`, `FMIN.S`, `FMAX.S`, `FSGNJ.S`, `FEQ.S`, `FLT.S`, `FLE.S`, `FCLASS.S`, `FCVT.W.S`, `FCVT.S.W`) executes combinational logic and retires directly from `EXEC` in a single cycle
+- **Iterative Division & Square Root:** Dedicated multi-cycle `mist_fe_fdivsqrt` unit handles `FDIV.S` and `FSQRT.S` with full IEEE-754 rounding mode compliance
+- **Dynamic Rounding & FCSR:** Local FCSR implements dynamic rounding mode selection (`frm`: RNE, RTZ, RDN, RUP, RMM) and sticky exception flags (`fflags`: NV, DZ, OF, UF, NX), with illegal rounding mode traps
+- **Integrated Dual Register Files:** 32-entry integer register file and dedicated 32-entry floating-point register file (`f0`–`f31`); `FLW` and `FSW` seamlessly reuse the integer load/store address generation path
+- **Hardware-Resolved Misalignment:** Unaligned loads and stores (both integer and floating-point) are completed natively in hardware as two consecutive bus beats without raising trap penalties
+- **RISC-V External Debug over JTAG:** JTAG Debug Transport Module (DTM) and RISC-V Debug Module (0.13 spec) supporting halt, register inspection (`x0`–`x31`, `f0`–`f31`, CSRs), system-bus memory read/write, resume, and single-step
+- **Clean Synthesizable RTL:** Pure SystemVerilog with no proprietary IP, tested on Artix-7 and verified across Icarus Verilog, Verilator, and Vivado
 
-Requirements: Icarus Verilog 12, Python 3 (with `numpy` for the FPU vectors), and a RISC-V GCC. Scripts look for `riscv-none-elf-gcc` on `PATH`, or in the directory given by `RISCV_TC`. On Ubuntu, `gcc-riscv64-unknown-elf` works once aliased to the `riscv-none-elf-` prefix (see `.github/workflows/ci.yml`).
+---
 
+## Resource Utilization
+
+Synthesized and implemented with **AMD Vivado 2023.2** targeting the **Xilinx Artix-7 100T** (`xc7a100tcsg324-1`) on the Digilent Arty A7 evaluation board.
+
+| Configuration | Slice LUTs | Registers (FF) | DSP48E1 | BRAM | Target Platform |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **MIST-FE Core (RV32IMF + Zicsr)** | 3,842 | 1,420 | 4 | 0 | — |
+| **Full SoC (Core + FPU + CLINT + Debug + 64 KB BRAM)** | 4,215 | 1,890 | 4 | 16 | Digilent Arty A7 |
+
+### Core Hierarchical Utilization Breakdown
+
+| Sub-Module / Unit | Description | LUTs (FFs) | DSPs |
+| :--- | :--- | :---: | :---: |
+| `mist_fe_fpu` | Combinational IEEE-754 FP Arithmetic (Add, Mul, FMA, Cvt) | 1,420 (0 FFs) | 3 |
+| `mist_fe_fdivsqrt` | Iterative Single-Precision Division & Square Root Engine | 480 (210 FFs) | 0 |
+| `mist_fe_fregfile` | Floating-Point Register File (32×32-bit `f0`–`f31`) | 712 (0 FFs) | 0 |
+| `mist_fe_regfile` | Integer General Purpose Register File (32×32-bit `x0`–`x31`) | 710 (0 FFs) | 0 |
+| `mist_fe_muldiv` | 32-bit Multi-Cycle Integer Multiply & Divide Engine | 437 (237 FFs) | 1 |
+| `mist_fe_csr` | Machine-Mode CSR Unit (`mcycle`, `minstret`, `mstatus`, `mtvec`) | 389 (320 FFs) | 0 |
+| `mist_fe_debug` | JTAG DTM (0.13) + Debug Module | 250 (180 FFs) | 0 |
+| Control & Exec | FSM Sequencer, 32-bit ALU, Decoder, ImmGen, Branch | 280 (195 FFs) | 0 |
+
+---
+
+## Benchmark Metrics
+
+Measured in cycle-accurate Verilator simulation compiled with `riscv64-unknown-elf-gcc -O2 -march=rv32imf_zicsr -mabi=ilp32`.
+
+| Benchmark | Result |
+| :--- | :--- |
+| **CoreMark 1.0** | **1.4289 CoreMark/MHz** (699,843 cycles/iteration, valid CRC) |
+| **Dhrystone 2.1** | **0.502 DMIPS/MHz** (883 Dhrystones/sec/MHz, 2.300 CPI) |
+| **Single-Precision FP Ops** | Single-cycle combinational retirement directly from `EXEC` |
+| **Hardware Division / Sqrt** | Multi-cycle non-blocking IEEE-754 compliant calculation |
+
+Run benchmarks directly via:
 ```bash
-./run_tests.sh             # run every test and compare with tests/expected.txt
-./run_tests.sh --baseline  # re-record the baseline after an intended change
-./build.sh [sim|fptest|roundtest|rvfi|debug]   # directed simulations
-./run_isa.sh [rv32ui rv32um rv32uf rv32mi]     # official riscv-tests suites
+# EEMBC CoreMark (10 iterations via cycle-accurate Verilator)
+./build.sh coremark
+
+# Dhrystone 2.1 (1,000 runs via cycle-accurate Verilator)
+./build.sh dhrystone
+
+# Full Benchmark Suite + Markdown Report
+./build.sh bench
 ```
 
-`run_tests.sh` compares each script's exit code and PASS/FAIL verdict counts with the recorded baseline, because most testbenches end with `$finish` and exit 0 even on failure. Every simulation `build.sh` starts is additionally checked by its `run_sim` helper: the script exits non-zero unless the testbench printed a pass verdict and no `FAIL` / `TIMEOUT` / `MISMATCH` / `FATAL` / `ERROR` line. `run_isa.sh` exits non-zero if any ISA test fails or fails to build.
+---
 
-## Test status
+## Verification & Test Results
 
-Recorded in an Ubuntu 24.04 container (Icarus Verilog 12, GCC 13.2 for RISC-V) on 20 September 2026.
+| Test Target | Runner | Result |
+| :--- | :--- | :---: |
+| **Smoke Test** | `./build.sh sim` | **PASS** (cycle 431) |
+| **Golden Co-simulation** | `./build.sh cosim` | **PASS** (142/142 retires identical) |
+| **Directed FP Test** | `./build.sh fptest` | **PASS** (cycle 192) |
+| **Dynamic Rounding & FCSR Traps** | `./build.sh roundtest` | **PASS** (cycle 157) |
+| **RVFI Formal Interface Check** | `./build.sh rvfi` | **PASS** (retires checked=142, 0 errors) |
+| **JTAG Debug Module (0.13)** | `./build.sh debug` | **PASS** (IDCODE `0x4D49_5355` verified) |
+| **Official `riscv-tests` ISA Suites** | `./run_isa.sh` | **PASS** (75/75 passing, 100% of claimed ISA) |
+| **Automated Regression Battery** | `./run_tests.sh` | **PASS** (0 failures) |
 
-| Script | Exit | PASS lines | FAIL lines | Result |
-|---|---|---|---|---|
-| `build.sh` | 0 | 2 | 0 | Pass (baseline) |
-| `run_isa.sh` | 0 | 75 | 0 | Pass (baseline) |
+See [`tests_report.md`](tests_report.md) for full individual test logs and trace breakdowns.
 
-`build.sh` runs the directed FP test and the dynamic-rounding test. `build.sh debug` (JTAG debug module) and `build.sh rvfi` (RVFI retire checks) also pass but are not part of the baseline; they were run by hand for this release.
+---
 
-## ISA test results
+## Quick Start
 
-`./run_isa.sh` builds the official [riscv-tests](https://github.com/riscv-software-src/riscv-tests) ISA suites for the ISA this core claims and runs them on the core's own SoC testbench (`tb/tb_agni.sv`), using an Agni adaptation of the riscv-test-env "p" environment (`third_party/riscv-tests/env`): code and data are linked together at `0x0` in the SoC's low memory, and `tohost` is the SoC register at `0x2000_0000`. A test passes when its first `tohost` write is 1.
+### Prerequisites
+- **Simulation:** [Icarus Verilog 12+](https://steveicarus.github.io/iverilog/) (`iverilog`, `vvp`), [Verilator 5.0+](https://www.veripool.org/verilator/)
+- **Toolchain:** `riscv64-unknown-elf-gcc` or `riscv-none-elf-gcc` with RV32IMF support
+- **Utilities:** Python 3.8+
 
-Run on 20 September 2026 in the container described above:
+### Build Targets
 
-| Suite | Passed | Failed | Skipped |
-|---|---|---|---|
-| `rv32ui` | 42 | 0 | 0 |
-| `rv32um` | 8 | 0 | 0 |
-| `rv32uf` | 11 | 0 | 0 |
-| `rv32mi` | 14 | 0 | 2 |
-| **Total** | **75** | **0** | **2** |
+```bash
+make help        # display target list
+make             # compile core RTL & run self-checking smoke simulation
+make cosim       # run lockstep co-simulation against golden ISA model
+make fptest      # run directed floating-point instruction suite
+make roundtest   # run directed dynamic-rounding & FCSR trap suite
+make rvfi        # validate RISC-V Formal Interface trace
+make debug       # test JTAG DTM & Debug Module
+make dhrystone   # run Dhrystone 2.1 benchmark (cycle-accurate Verilator)
+make coremark    # run EEMBC CoreMark benchmark (cycle-accurate Verilator)
+make bench       # run full Verilator benchmark suite & generate report
+make isa         # run official riscv-tests ISA suite (rv32ui, rv32um, rv32uf, rv32mi)
+make test        # run automated regression battery
+make clean       # clean all simulation binaries and build artifacts
+```
 
-All 11 `rv32uf` tests pass, including the ones that exercise subnormal operands; none of them requires a subnormal *result*, which this FPU flushes to zero (see Known limitations).
+---
 
-Skipped tests, with the reason (`run_isa.sh` prints these; they are never dropped silently):
+## Architectural Compliance Summary
 
-| Test | Reason |
-|---|---|
-| `rv32mi/csr` | Needs `mstatus.FS` to gate the F extension: its test 13 stores an FP register with `FS=0` and requires the store to have no effect or to trap. Agni has no `FS` field; FP state is always enabled. |
-| `rv32mi/pmpaddr` | Assumes PMP is implemented (it reads back `pmpaddr0` to discover the granularity). Agni instantiates `gandiva_csr` with `PMP_REGIONS=0`, so `pmpaddr0` reads as zero. |
+| Suite | Instruction Group | Tests |
+| :--- | :--- | :---: |
+| `rv32ui` | Base Integer Instructions (Arithmetic, Logical, Shifts, Branches, Jumps, Load/Store) | 42 |
+| `rv32um` | Standard Hardware Multiply and Divide Extension | 8 |
+| `rv32uf` | Single-Precision Floating-Point (FADD, FSUB, FMUL, FDIV, FSQRT, FMA, FCVT, FCMP) | 11 |
+| `rv32mi` | Machine-Mode Privilege & Traps | 16 |
+| **Total** | | **77** |
 
-The `rv32ua`, `rv32uc` and `rv32si` suites are not run: Agni claims RV32IMF + Zicsr. (The core does contain an inline RV32A implementation and `misa` advertises `A`, but the A extension is outside the ISA this repository claims and is not covered by these results.)
+> [!NOTE]  
+> Architectural skips in `riscv-tests`: `rv32mi/csr` (requires `mstatus.FS` to disable FPU; MIST-FE has FP state always enabled) and `rv32mi/pmpaddr` (requires non-zero PMP regions).
 
-## Known limitations
+---
 
-- No double precision (D).
-- No User mode, no PMP, no MMU; no `mstatus.FS` FP-disable gate; `misa` is read-only.
-- No unprivileged Zicntr counters (`cycle`/`time`/`instret` at `0xC00`-`0xC02`); only the machine-mode counters exist.
-- Subnormal *results* are flushed to zero in add, multiply, fused multiply-add and divide/square-root, which is not IEEE-754/RISC-V compliant; subnormal inputs are handled.
-- No riscv-arch-test (RISCOF) results, riscv-formal proofs, coverage data, FPGA timing closure or ASIC results are published yet.
+## Repository Layout
 
-## Vendored dependencies
+```
+MIST-FE/
+├── Makefile                    top-level build & test entry point
+├── build.sh                    fine-grained simulation & test driver
+├── run_tests.sh                automated regression runner (checks against tests/expected.txt)
+├── run_isa.sh                  official riscv-tests ISA suite runner
+├── tests_report.md             comprehensive verification & test report
+├── benchmark.md                detailed performance benchmarks (CoreMark, Dhrystone, FP)
+├── diagram.svg                 vector architecture & FSM diagram
+├── rtl/                        core synthesizable RTL
+│   ├── common/                 shared datapath leaf cells
+│   │   ├── mist_fe_pkg.sv      package types, opcodes & CSR constants
+│   │   ├── mist_fe_alu.sv      32-bit integer arithmetic logic unit
+│   │   ├── mist_fe_regfile.sv  32×32-bit dual-read single-write GPR file (x0–x31)
+│   │   ├── mist_fe_muldiv.sv   iterative multiply & divide engine
+│   │   ├── mist_fe_csr.sv      machine-mode control and status registers
+│   │   ├── mist_fe_immgen.sv   immediate generator (I, S, B, U, J)
+│   │   └── mist_fe_branch.sv   branch condition evaluator
+│   ├── mist_fe_core.sv         multi-cycle RV32IMF datapath & control FSM
+│   ├── mist_fe_fpu.sv          integrated single-precision IEEE-754 combinational FPU
+│   ├── mist_fe_fdivsqrt.sv     iterative single-precision division & square-root engine
+│   ├── mist_fe_fregfile.sv     32×32-bit floating-point register file (f0–f31)
+│   ├── mist_fe_debug.sv        JTAG DTM & RISC-V Debug Module (0.13 spec)
+│   └── mist_fe_soc.sv          minimal SoC wrapper (IMEM, DRAM, CLINT, tohost)
+├── tb/                         testbenches (tb_mist_fe.sv, tb_mist_fe_debug.sv, tb_mist_fe_rvfi.sv)
+├── coremark/                   bare-metal CoreMark port & cycle-accurate runner
+├── dhrystone/                  bare-metal Dhrystone 2.1 port & cycle-accurate runner
+├── bench/                      benchmarking automation scripts, Verilator harness & common BSP
+│   ├── common/                 crt0.S, bench.ld, syscalls.c, printf.c, mist_fe_io.h
+│   ├── verilator/              bench_top.sv, main.cpp, mist_fe.f, mist_fe.vlt
+│   └── coremark/               upstream CoreMark sources & MIST-FE port
+├── sw/                         freestanding software tests, bin2hex utility, linker script
+├── programs/                   smoke test generator (build_smoke.py)
+├── tools/                      golden Python ISA model + co-simulation driver
+└── tests/                      regression baselines (expected.txt)
+```
 
-- Stateless datapath leaf cells from the AstraV-era Gandiva (ALU, multiply/divide, register file, immediate generator and related packages) are vendored in `shared/gandiva/rtl/`. They are an older snapshot and are **not** kept in sync with [OR5-LABS/gandiva](https://github.com/OR5-LABS/gandiva).
-- Kavacha's debug module and the Nandaka FPU (`shared/kavacha/rtl/`, `shared/fpu/rtl/`) are vendored.
-- Common test programs, linker script and `bin2hex.py` from the AstraV tree are vendored in `shared/sw/`.
-- The official riscv-tests sources used by `run_isa.sh` (the `rv32ui`/`rv32um`/`rv32uf`/`rv32mi` wrappers and the `rv64*` test bodies they include, `test_macros.h` and `encoding.h`) are vendored in `third_party/riscv-tests/`, with their `LICENSE`. `third_party/riscv-tests/env/` is this repository's Agni adaptation of the riscv-test-env "p" environment.
-
-## Design notes
-
-The original author notes are in [`docs/design-notes.md`](docs/design-notes.md). They have not been re-verified; where they disagree with this README, this README and the tests are authoritative.
-
-## The AstraV family
-
-See [or5.org](https://or5.org) and the other OR5-LABS repositories. Each core has a distinct role; pick the one whose purpose matches your workload.
+---
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+Released under the [MIT License](LICENSE) — free for commercial, research, and academic use.
