@@ -12,8 +12,8 @@
 //     CSR file ignores writes to unimplemented CSRs instead of trapping;
 //   * stvec_handler delegation is omitted: MIST-FE is machine-mode only.
 // See ../LICENSE for the riscv-tests license.
-#ifndef _ENV_AGNI_PHYSICAL_SINGLE_CORE_H
-#define _ENV_AGNI_PHYSICAL_SINGLE_CORE_H
+#ifndef _ENV_MIST_FE_PHYSICAL_SINGLE_CORE_H
+#define _ENV_MIST_FE_PHYSICAL_SINGLE_CORE_H
 
 #include "encoding.h"
 
