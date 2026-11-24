@@ -59,27 +59,26 @@ Synthesized and implemented with **AMD Vivado** targeting the **Digilent Arty A7
 | **MIST-FE Core (OOC)** | **8,020** | 7,900 | 120 | **1,410** | **14** | **0** | **12.6%** |
 ## Benchmark Metrics
 
-Measured in cycle-accurate Verilator simulation compiled with `riscv64-unknown-elf-gcc -O2 -march=rv32imf_zicsr -mabi=ilp32`.
+Measured in cycle-accurate Verilator simulation and bare-metal execution on physical FPGA silicon targeting the **Digilent Arty A7-100T** (`xc7a100tcsg324-1`).
 
-| Benchmark | Workload | Status | Result / Metric |
-| :--- | :--- | :---: | :--- |
-| **CoreMark 1.0** | 10 iterations | **PASS** | **1.4289 CoreMark/MHz** (699,843.4 cycles/iter, CRCs Validated) |
-| **Dhrystone 2.1** | 1,000 runs | **PASS** | **0.502 DMIPS/MHz** (883 Dhrystones/sec/MHz, CPI = 2.300) |
-| **Single-Precision FP Ops** | Direct execution | **PASS** | 1-cycle combinational retirement directly from `EXEC` |
-| **Hardware Division / Sqrt**| Iterative unit | **PASS** | Multi-cycle non-blocking IEEE-754 compliant calculation |
+| Benchmark | Simulation (Verilator) | FPGA (Arty A7-100T @ 50 MHz) |
+| :--- | :--- | :--- |
+| **CoreMark 1.0** (10 iterations) | **1.4289 CoreMark/MHz** (~1.43) (699,843.4 cycles/iter, CRC Validated) | **1.43 CoreMark/MHz** (71.45 CoreMark) |
+| **Dhrystone 2.1** (1,000 runs) | **0.502 DMIPS/MHz** (CPI = 2.300, 883 Dhrystones/sec/MHz) | **0.502 DMIPS/MHz** (25.10 DMIPS) |
 
 ```bash
-# EEMBC CoreMark (10 iterations via cycle-accurate Verilator)
-make coremark
+# Run CoreMark simulation
+cd coremark && ./run_coremark_10.sh
 
-# Dhrystone 2.1 (1,000 runs via cycle-accurate Verilator)
-make dhrystone
+# Run Dhrystone simulation
+cd dhrystone && ./run_dhrystone.sh
 
-# Full Benchmark Suite + Markdown Report
-make bench
+# Build & run benchmarks on physical Arty A7-100T FPGA
+cd coremark && ./run_coremark_arty.sh
+cd dhrystone && ./run_dhrystone_arty.sh
 ```
 
-Full methodology, environment parameters, and run reproduction steps: **[benchmark.md](benchmark.md)**.
+Detailed results, compiler flags, and methodology: **[benchmark.md](benchmark.md)**
 
 ---
 
