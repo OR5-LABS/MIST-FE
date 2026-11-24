@@ -1,0 +1,71 @@
+{
+  "core": "MIST-FE",
+  "isa": "RV32IMF + Zicsr",
+  "regression": {
+    "status": "PASS",
+    "targets_executed": [
+      {
+        "target": "build.sh",
+        "exit_code": 0,
+        "pass_lines": 2,
+        "fail_lines": 0,
+        "verdict": "PASS"
+      },
+      {
+        "target": "run_isa.sh",
+        "exit_code": 0,
+        "pass_lines": 75,
+        "fail_lines": 0,
+        "verdict": "PASS"
+      }
+    ]
+  },
+  "benchmarks": {
+    "coremark": {
+      "workload": "CoreMark 1.0",
+      "iterations": 10,
+      "total_cycles": 6998434,
+      "cycles_per_iteration": 699843.4,
+      "coremark_per_mhz": 1.4289,
+      "sim_cycles": 7061469,
+      "validation": "PASS",
+      "crc_pass": true,
+      "crc_values": {
+        "seedcrc": "0xe9f5",
+        "crclist": "0xe714",
+        "crcmatrix": "0x1fd7",
+        "crcstate": "0x8e3a",
+        "crcfinal": "0xfcaf"
+      }
+    },
+    "dhrystone": {
+      "workload": "Dhrystone 2.1",
+      "runs": 1000,
+      "total_cycles": 1132058,
+      "retired_instructions": 492029,
+      "cpi": 2.300,
+      "dhrystones_per_sec_per_mhz": 883,
+      "dmips_per_mhz": 0.502,
+      "sim_cycles": 1256450,
+      "validation": "PASS"
+    }
+  },
+  "isa_tests": {
+    "suites": ["rv32ui", "rv32um", "rv32uf", "rv32mi"],
+    "total_executed": 75,
+    "total_passed": 75,
+    "total_failed": 0,
+    "total_skipped": 2,
+    "total_suite": 77,
+    "skipped_tests": [
+      {
+        "test": "rv32mi/csr",
+        "reason": "needs mstatus.FS to gate the F extension: test 13 stores with FS=0 and requires the store to have no effect or to trap. MIST-FE has no FS field, FP state is always on"
+      },
+      {
+        "test": "rv32mi/pmpaddr",
+        "reason": "assumes PMP is implemented (it reads back pmpaddr0 to find the granularity); MIST-FE instantiates mist_fe_csr with PMP_REGIONS=0, so pmpaddr0 reads as zero"
+      }
+    ]
+  }
+}
