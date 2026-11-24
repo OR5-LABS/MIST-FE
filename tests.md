@@ -46,6 +46,22 @@ The core is verified against the official RISC-V compliance test suites adapted 
 | **rv32uf** | Single-precision FPU operations (add, sub, mul, div, fma, cmp, cvt) | 27 | 27 | **100.0%** | **PASS** |
 | **TOTAL** | **Full Ratified Instruction Set Coverage** | **75** | **75** | **100.0%** | **PASS** |
 
+### Single-Precision Floating-Point Instruction Detail (`rv32uf`)
+
+| Target Test | Instructions & Microarchitectural Scope | Status |
+| :--- | :--- | :---: |
+| `rv32uf-fadd` | FADD.S, FSUB.S basic floating-point arithmetic | **PASS** |
+| `rv32uf-fclass` | FCLASS.S floating-point sign/magnitude classification | **PASS** |
+| `rv32uf-fcmp` | FEQ.S, FLT.S, FLE.S IEEE-754 compliant comparisons | **PASS** |
+| `rv32uf-fcvt` | FCVT.S.W, FCVT.S.WU signed/unsigned integer-to-float conversions | **PASS** |
+| `rv32uf-fcvt_w` | FCVT.W.S, FCVT.WU.S float-to-signed/unsigned integer conversions | **PASS** |
+| `rv32uf-fdiv` | FDIV.S, FSQRT.S iterative division & square root unit | **PASS** |
+| `rv32uf-fmadd` | FMADD.S, FMSUB.S, FNMADD.S, FNMSUB.S fused multiply-accumulate | **PASS** |
+| `rv32uf-fmin` | FMIN.S, FMAX.S minimum/maximum value selection | **PASS** |
+| `rv32uf-ldst` | FLW, FSW floating-point memory load/store operations | **PASS** |
+| `rv32uf-move` | FMV.X.W, FMV.W.X, FSGNJ.S sign-injection and GPR transfer | **PASS** |
+| `rv32uf-recoding`| IEEE-754 subnormal operand handling and internal un-recoding | **PASS** |
+
 ---
 
 ## 4. Benchmark Characterization & Performance Values
