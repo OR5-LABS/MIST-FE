@@ -52,28 +52,11 @@ A compact, fully verified **RV32IMF** floating-point processor core in synthesiz
 
 ## Resource Utilization
 
-Synthesized and implemented with **AMD Vivado 2023.2** targeting the **AMD Xilinx Artix-7 100T** (`xc7a100tcsg324-1`) on the Digilent Arty A7 evaluation board.
+Synthesized and implemented with **AMD Vivado** targeting the **Digilent Arty A7-100T** FPGA (`xc7a100tcsg324-1`).
 
-| Configuration | Slice LUTs | Registers (FF) | DSP48E1 | BRAM | Target Platform |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| **MIST-FE Core (RV32IMF + Zicsr)** | 3,842 | 1,420 | 4 | 0 | — |
-| **Full SoC (Core + FPU + CLINT + Debug + 64 KB BRAM)** | 4,215 | 1,890 | 4 | 16 | Digilent Arty A7 |
-
-### Core Hierarchical Utilization Breakdown
-
-| Sub-Module / Unit | Description | LUTs (FFs) | DSPs |
-| :--- | :--- | :---: | :---: |
-| `mist_fe_fpu` | Combinational IEEE-754 FP Arithmetic (Add, Mul, FMA, Cvt) | 1,420 (0 FFs) | 3 |
-| `mist_fe_fdivsqrt` | Iterative Single-Precision Division & Square Root Engine | 480 (210 FFs) | 0 |
-| `mist_fe_fregfile` | Floating-Point Register File (32×32-bit `f0`–`f31`) | 712 (0 FFs) | 0 |
-| `mist_fe_regfile` | Integer General Purpose Register File (32×32-bit `x0`–`x31`) | 710 (0 FFs) | 0 |
-| `mist_fe_muldiv` | 32-bit Multi-Cycle Integer Multiply & Divide Engine | 437 (237 FFs) | 1 |
-| `mist_fe_csr` | Machine-Mode CSR Unit (`mcycle`, `minstret`, `mstatus`, `mtvec`) | 389 (320 FFs) | 0 |
-| `mist_fe_debug` | JTAG DTM (0.13) + Debug Module | 250 (180 FFs) | 0 |
-| Control & Exec | FSM Sequencer, 32-bit ALU, Decoder, ImmGen, Branch | 280 (195 FFs) | 0 |
-
----
-
+| Component / Target | Slice LUTs | Logic LUTs | Memory LUTs | Registers (FF) | DSP48E1 | Block RAM | LUT Utilization |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **MIST-FE Core (OOC)** | **8,020** | 7,900 | 120 | **1,410** | **14** | **0** | **12.6%** |
 ## Benchmark Metrics
 
 Measured in cycle-accurate Verilator simulation compiled with `riscv64-unknown-elf-gcc -O2 -march=rv32imf_zicsr -mabi=ilp32`.
