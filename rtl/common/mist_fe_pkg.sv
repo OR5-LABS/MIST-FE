@@ -1,7 +1,7 @@
 // ============================================================================
 // mist_fe_pkg.sv — Shared types & constants for the MIST-FE RV32IM core.
 //
-// MIST-FE ("Arjuna's divine bow") is the clean, golden-co-simulated reference
+// MIST-FE is the clean, golden-co-simulated reference
 // member of the RISC-V family. RV32IM, 5-stage in-order, machine-mode.
 // Authored from scratch as the family's verified baseline.
 // ============================================================================
