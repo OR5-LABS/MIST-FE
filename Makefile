@@ -1,6 +1,18 @@
 # Makefile -- top-level entry point for MIST-FE workflows
 
-.PHONY: all sim cosim fptest roundtest rvfi debug dhrystone coremark bench isa test clean help
+.PHONY: all sim cosim fptest roundtest rvfi debug dhrystone coremark bench isa test clean help formal cocotb rand-cosim coverage
+
+formal:
+	bash formal/run_formal.sh
+
+cocotb:
+	$(MAKE) -C dv/cocotb
+
+rand-cosim:
+	python3 dv/riscv_dv/gen_and_cosim.py --seeds 5
+
+coverage:
+	bash tests/run_coverage.sh
 
 all: sim
 
