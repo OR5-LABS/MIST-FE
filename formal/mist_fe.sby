@@ -1,0 +1,29 @@
+[options]
+mode bmc
+depth 25
+
+[engines]
+smtbmc z3
+
+[script]
+read -formal -sv -Irtl -Irtl/common \
+  rtl/common/mist_fe_pkg.sv rtl/common/mist_fe_alu.sv rtl/common/mist_fe_regfile.sv \
+  rtl/common/mist_fe_muldiv.sv rtl/common/mist_fe_csr.sv rtl/common/mist_fe_immgen.sv rtl/common/mist_fe_branch.sv \
+  rtl/mist_fe_fpu.sv rtl/mist_fe_fdivsqrt.sv rtl/mist_fe_fregfile.sv rtl/mist_fe_debug.sv rtl/mist_fe_core.sv \
+  formal/mist_fe_formal.sv
+prep -top mist_fe_formal
+
+[files]
+formal/mist_fe_formal.sv
+rtl/common/mist_fe_pkg.sv
+rtl/common/mist_fe_alu.sv
+rtl/common/mist_fe_regfile.sv
+rtl/common/mist_fe_muldiv.sv
+rtl/common/mist_fe_csr.sv
+rtl/common/mist_fe_immgen.sv
+rtl/common/mist_fe_branch.sv
+rtl/mist_fe_fpu.sv
+rtl/mist_fe_fdivsqrt.sv
+rtl/mist_fe_fregfile.sv
+rtl/mist_fe_debug.sv
+rtl/mist_fe_core.sv
