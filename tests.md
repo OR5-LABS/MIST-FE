@@ -129,3 +129,31 @@ All verification data recorded in this document is deterministically reproducibl
 ./run_tests.sh
 ```
 Every figure above is produced by the regression scripts in this repository; failing or skipped tests are reported as such.
+
+---
+
+## 9. Comprehensive RTL Line Coverage Closure Report (Physical Verilator Measurement)
+
+Physical line coverage measured across all 11 synthesized RTL modules using Verilator `--coverage-line` without modifying any production RTL logic. Test stimuli include the complete suite of Berkeley ISA tests (rv32ui, rv32um, rv32uf, rv32mi), directed software tests (`smoke`, `mist_fe_cov`, `fp_test`, `fp_round_test`), and targeted standalone unit testbenches (`tb_mist_fe_alu`, `tb_mist_fe_fdivsqrt`, `tb_mist_fe_debug`, `tb_mist_fe_csr`).
+
+### Aggregate Metric: 90.16% RTL Line Coverage (1,045 / 1,159 total executable lines)
+
+| Module File | Component Description | Executable Lines | Covered Lines | Line Coverage (%) |
+| :--- | :--- | :---: | :---: | :---: |
+| `mist_fe_regfile.sv` | Integer 32x32-bit Register File | 6 | 6 | **100.00%** |
+| `mist_fe_fregfile.sv` | Floating-Point 32x32-bit Single-Precision Register File | 2 | 2 | **100.00%** |
+| `mist_fe_branch.sv` | Branch Comparison & Condition Evaluator | 8 | 8 | **100.00%** |
+| `mist_fe_muldiv.sv` | Multi-Cycle Radix-2 Integer Multiplier & Divider | 65 | 64 | **98.46%** |
+| `mist_fe_csr.sv` | Machine-Mode CSR File with Trap/MRET Support | 127 | 123 | **96.85%** |
+| `mist_fe_alu.sv` | Combinational RV32I ALU + Bitmanip Unit | 59 | 56 | **94.92%** |
+| `mist_fe_fpu.sv` | IEEE 754-2008 Single-Precision Execution Engine | 347 | 322 | **92.80%** |
+| `mist_fe_fdivsqrt.sv` | Iterative Digit-Serial FDIV.S / FSQRT.S Unit | 85 | 76 | **89.41%** |
+| `mist_fe_core.sv` | Multi-Cycle RV32IMF Core State Machine & Datapath | 276 | 238 | **86.23%** |
+| `mist_fe_debug.sv` | JTAG DTM & RISC-V 0.13 Debug Module Controller | 150 | 125 | **83.33%** |
+| `mist_fe_soc.sv` | MIST-FE System-on-Chip Top-Level Interconnect | 34 | 25 | **73.53%** |
+| **TOTAL** | **MIST-FE Core & SoC Synthesis RTL** | **1,159** | **1,045** | **90.16%** |
+
+### Reproduction
+```bash
+./tests/run_coverage.sh
+```
