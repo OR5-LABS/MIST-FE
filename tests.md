@@ -6,7 +6,7 @@
 **Target FPGA Platform:** Digilent Arty A7-100T (`xc7a100tcsg324-1`)  
 **Verification References:** RISC-V `riscv-tests` / `riscv-arch-test` suites and the RISC-V Formal Interface (RVFI) trace format  
 **Verification Harness:** Automated deterministic regression via `./run_tests.sh` (tracked in `tests/expected.txt`)  
-**Overall Verification Verdict:** **PASS** (all regression targets, upstream ISA tests, CoreMark and Dhrystone, measured in cycle-accurate RTL simulation)  
+**Overall Verification Verdict:** **PASS** (all regression targets, upstream ISA tests, with CoreMark and Dhrystone measured on the Arty A7-100T FPGA)  
 
 ---
 
@@ -55,16 +55,9 @@ Tests skipped by the test harness represent documented microarchitectural design
 
 ## 4. Benchmark Characterization & Measured Performance Values
 
-All performance numbers reported below represent **measured execution values** extracted directly from cycle-accurate RTL simulation runs. Workloads not implemented in the repository repertoire are explicitly marked as *Not in bare-metal test repertoire*:
+All performance numbers reported below represent **measured execution values** taken from runs on the Digilent Arty A7-100T FPGA. Workloads not implemented in the repository repertoire are explicitly marked as *Not in bare-metal test repertoire*:
 
-### 1. Measured Industry Benchmarks
-
-| Benchmark Workload | Parameters / Run Count | Total Cycles | Retired Instructions | Workload CPI | Measured Score | Status |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **CoreMark 1.0** | 10 iterations (`seed: 0xe9f5`) | 6,998,434 | N/A | N/A | **1.4289 CoreMark/MHz** (CRC: `0xfcaf`) | **PASS** |
-| **Dhrystone 2.1** | 1,000 runs | 1,132,058 | 492,029 | 2.300 | **0.502 DMIPS/MHz** | **PASS** |
-
-### Measured on FPGA (Digilent Arty A7-100T)
+### 1. Measured Industry Benchmarks (FPGA, Digilent Arty A7-100T)
 
 | Benchmark | Parameters | Clock | Measured Score |
 | :--- | :---: | :---: | :---: |
