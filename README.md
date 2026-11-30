@@ -122,7 +122,7 @@ For in depth results and per-test details: **[tests.md](tests.md)**.
 | :--- | :--- | :---: | :--- |
 | **Arithmetic** | `FADD.S`, `FSUB.S`, `FMUL.S` | 1 | Combinational execution, retires from `EXEC` |
 | **Fused Multiply-Add** | `FMADD.S`, `FMSUB.S`, `FNMADD.S`, `FNMSUB.S` | 1 | Single-cycle fused operation |
-| **Division / Sqrt** | `FDIV.S`, `FSQRT.S` | 16–32 | Multi-cycle iterative restoring algorithm |
+| **Division / Sqrt** | `FDIV.S`, `FSQRT.S` | ~51 / ~27 | Multi-cycle iterative digit recurrence, one result digit per cycle |
 | **Compare / MinMax** | `FEQ.S`, `FLT.S`, `FLE.S`, `FMIN.S`, `FMAX.S` | 1 | IEEE-754 quiet/signaling NaN compliant |
 | **Conversions** | `FCVT.W.S`, `FCVT.WU.S`, `FCVT.S.W`, `FCVT.S.WU` | 1 | Integer/float register conversion |
 | **Sign-Injection** | `FSGNJ.S`, `FSGNJN.S`, `FSGNJX.S` | 1 | Bitwise sign manipulation |
