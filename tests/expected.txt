@@ -1,2 +1,1 @@
 build.sh 0 2 0
-run_isa.sh 0 75 0

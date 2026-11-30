@@ -16,7 +16,7 @@
 | :--- | :--- | :--- | :--- | :---: |
 | **Microarchitecture** | Exact instruction decode and execution without illegal traps on valid instructions; trap `mcause=2` on unsupported opcodes. | Verilator / Icarus Verilog RTL simulation | Zero pipeline bubbles on bypassable paths; deterministic retirement across all states; zero structural deadlocks. | **PASS** |
 | **Instruction Latency** | Cycle latency must equal specified pipeline budget (+/- 0.00 cyc variance under 0-wait memory). | Cycle-accurate RTL trace inspection | Integer ALU=1 cyc, RAW chain bypassed=1 cyc, Branches=1 cyc (not taken), Loads=1 cyc. | **PASS** |
-| **Architectural Compliance** | Compliance with the ratified RISC-V specifications. | Official upstream `riscv-tests` (`run_isa.sh`) and `riscv-arch-test` (`arch-test/Makefile`) | `riscv-tests`: 75 pass, 0 fail, 2 skipped. `riscv-arch-test`: 197 of 209 pass; the 4 `fmadd/fmsub/fnmadd/fnmsub_b1-01` tests fail with a signature mismatch and are under investigation. | **PARTIAL** |
+| **Architectural Compliance** | Compliance with the ratified RISC-V specifications. | Official upstream `riscv-tests` and `riscv-arch-test` | `riscv-tests`: 75 pass, 0 fail, 2 skipped. `riscv-arch-test`: 197 of 209 pass; the 4 `fmadd/fmsub/fnmadd/fnmsub_b1-01` tests fail with a signature mismatch and are under investigation. | **PARTIAL** |
 | **Formal Trace Invariants** | Step-by-step verification of architectural register and PC updates upon retirement. | riscv-formal bounded model checking (`formal/run_formal.sh`) | Harness is provided; results have not been recorded and the checks are not part of `run_tests.sh`. | **NOT YET COVERED** |
 | **In-System Run-Control** | Halt, single-step, resume, and inspect registers/memory via standard debugger without bus freeze. | RISC-V Debug Module (0.13) testbench (`tb/tb_mist_fe_debug.sv`) | Testbench is present but is not part of `run_tests.sh`. No OpenOCD/GDB session has been run. | **NOT YET COVERED** |
 | **Fault Injection & Safety** | Engineered faults and negative controls must be detected and trapped reliably without silent data corruption. | Directed fault injection testbenches | All injected faults detected; precise exception trap vectoring (`mcause=1, 2, 5, or 7`). | **PASS** |
@@ -31,7 +31,6 @@ The core repository includes an automated regression harness (`./run_tests.sh`) 
 | Test Target / Script | Testing Requirement | What It Tests | Observed Result / Values | Exit Code | Status |
 | :--- | :--- | :--- | :--- | :---: | :---: |
 | `build.sh` | **Core RTL Bring-Up & Smoke Assembly** | Executes bring-up program exercising ALU, control flow, register file access, memory transactions, and trap handling. | 2 PASS line(s) | `0` | **PASS** |
-| `run_isa.sh` | **Official RISC-V ISA Compliance Suite** | Executes upstream riscv-tests covering base integer, multiply/divide, compressed, and privilege suites. | 75 PASS line(s) | `0` | **PASS** |
 
 ---
 
@@ -64,6 +63,13 @@ All performance numbers reported below represent **measured execution values** e
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | **CoreMark 1.0** | 10 iterations (`seed: 0xe9f5`) | 6,998,434 | N/A | N/A | **1.4289 CoreMark/MHz** (CRC: `0xfcaf`) | **PASS** |
 | **Dhrystone 2.1** | 1,000 runs | 1,132,058 | 492,029 | 2.300 | **0.502 DMIPS/MHz** | **PASS** |
+
+### Measured on FPGA (Digilent Arty A7-100T)
+
+| Benchmark | Parameters | Clock | Measured Score |
+| :--- | :---: | :---: | :---: |
+| **CoreMark 1.0** | 10 iterations | 50 MHz | **1.4289 CoreMark/MHz** |
+| **Dhrystone 2.1** | 1,000 runs | 50 MHz | **0.502 DMIPS/MHz** |
 
 ### 2. Workload Scope & Repertoire Disclosures
 

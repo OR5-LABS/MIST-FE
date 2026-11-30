@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # ============================================================================
-# build.sh — build & run MIST-FE (multi-cycle RV32IMF) under Icarus Verilog.
+# build.sh — build & run MIST-FE (multi-cycle RV32IMF) under Verilator.
 #
-#   ./build.sh [all|sim|cosim|fptest|roundtest|rvfi|debug|dhrystone|coremark|bench|clean]
+#   ./build.sh [all|sim|cosim|fptest|roundtest|rvfi|debug|clean]
 #
 #   all / default   directed FP tests (fp_test + dynamic rounding) [baseline]
 #   sim             compile core + SoC and run self-checking smoke test
@@ -11,16 +11,12 @@
 #   roundtest       directed dynamic-rounding & FCSR illegal-rm trap test
 #   rvfi            build the RVFI (riscv-formal interface) self-check
 #   debug           build the JTAG / Debug-Module self-check
-#   dhrystone       run Dhrystone 2.1 benchmark (cycle-accurate Verilator)
-#   coremark        run CoreMark 1.0 benchmark (10 iterations via Verilator)
-#   bench           run full Verilator benchmark suite (CoreMark + Dhrystone + report)
 #   clean           remove simulation and build artifacts
 # ============================================================================
 set -euo pipefail
 cd "$(dirname "$0")"
 
-IVL="${IVERILOG:-iverilog}"
-VVP="${VVP:-vvp}"
+VERILATOR="${VERILATOR:-verilator}"
 PYTHON="${PYTHON:-$(command -v python3 || command -v python)}"
 ACTION="${1:-all}"
 status=0
@@ -33,6 +29,17 @@ CELLS="$C/mist_fe_pkg.sv $C/mist_fe_alu.sv $C/mist_fe_regfile.sv \
        $C/mist_fe_immgen.sv $C/mist_fe_branch.sv"
 FP_RTL="$R/mist_fe_fpu.sv $R/mist_fe_fdivsqrt.sv $R/mist_fe_fregfile.sv"
 CORE="$FP_RTL $R/mist_fe_debug.sv $R/mist_fe_core.sv $R/mist_fe_soc.sv"
+
+# vl_build <top> <extra verilator args...> <sources...>
+# Builds sim/<top> with Verilator (--binary --timing); output goes to sim/vl_<top>.
+vl_build() {
+  local top="$1"; shift
+  mkdir -p sim
+  "$VERILATOR" --binary --timing -j 2 -Wno-fatal -Wno-lint -Wno-style \
+    --timescale 1ns/1ps --Mdir "sim/vl_$top" -o "../$top" --top-module "$top" \
+    -I"$C" -I"$R" "$@" > "sim/vl_$top.log" 2>&1 \
+    || { cat "sim/vl_$top.log"; echo "ERROR: Verilator build of $top failed"; exit 1; }
+}
 
 # ---- Toolchain Auto-Detection ----------------------------------------------
 TC="${RISCV_TC:-}"
@@ -60,7 +67,7 @@ elif command -v riscv32-unknown-elf-gcc &>/dev/null; then
 fi
 
 if [[ "$ACTION" == "clean" ]]; then
-  rm -rf sim build programs/build *.vcd
+  rm -rf sim build obj_dir programs/build *.vcd
   echo "Cleaned build and simulation artifacts."
   exit 0
 fi
@@ -72,7 +79,7 @@ run_sim() {
   local label="$1"; shift
   local log="build/${label}.log" rc
   set +e
-  "$VVP" "$@" 2>&1 | tee "$log"; rc=${PIPESTATUS[0]}
+  "$@" 2>&1 | tee "$log"; rc=${PIPESTATUS[0]}
   set -e
   if [ "$rc" -ne 0 ]; then
     echo "[CHECK] $label: simulator exited $rc"; status=1
@@ -96,7 +103,7 @@ check_verdict() {
 # ---- RVFI Formal Interface Check -------------------------------------------
 if [[ "$ACTION" == "rvfi" ]]; then
   echo "Compiling MIST-FE RVFI testbench..."
-  "$IVL" -g2012 -DRISCV_FORMAL -I "$C" -I "$R" -o sim/tb_mist_fe_rvfi \
+  vl_build tb_mist_fe_rvfi -DRISCV_FORMAL \
     $CELLS $CORE tb/tb_mist_fe_rvfi.sv
   "$PYTHON" programs/build_smoke.py >/dev/null 2>&1 || true
   run_sim rvfi sim/tb_mist_fe_rvfi +IMEM=programs/build/smoke.hex
@@ -106,35 +113,16 @@ fi
 # ---- JTAG DTM & Debug Module Check -----------------------------------------
 if [[ "$ACTION" == "debug" ]]; then
   echo "Compiling MIST-FE JTAG Debug Module testbench..."
-  "$IVL" -g2012 -I "$C" -I "$R" -o sim/tb_mist_fe_debug \
+  vl_build tb_mist_fe_debug \
     $CELLS $CORE tb/tb_mist_fe_debug.sv
   run_sim debug sim/tb_mist_fe_debug
   exit $status
 fi
 
-# ---- Benchmark Targets -----------------------------------------------------
-if [[ "$ACTION" == "dhrystone" ]]; then
-  bash dhrystone/run_dhrystone.sh
-  exit $?
-fi
-
-if [[ "$ACTION" == "coremark" ]]; then
-  bash coremark/run_coremark_10.sh
-  exit $?
-fi
-
-if [[ "$ACTION" == "bench" ]]; then
-  echo "Running MIST-FE benchmark suite (CoreMark + Dhrystone) via Verilator..."
-  make -C bench all \
-    ${ITERATIONS:+ITERATIONS="$ITERATIONS"} \
-    ${NUM_RUNS:+NUM_RUNS="$NUM_RUNS"}
-  exit $?
-fi
-
 # ---- Compile Core + SoC Testbench ------------------------------------------
 echo "Compiling MIST-FE RTL..."
-"$IVL" -g2012 -I "$C" -I "$R" -o sim/tb_mist_fe \
-  $CELLS $CORE tb/tb_mist_fe.sv
+vl_build tb_mist_fe \
+    $CELLS $CORE tb/tb_mist_fe.sv
 
 # ---- Self-Checking Smoke Test ----------------------------------------------
 if [[ "$ACTION" == "sim" || "$ACTION" == "cosim" ]]; then

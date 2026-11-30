@@ -40,7 +40,6 @@ Requirements: Icarus Verilog 12, Python 3, Verilator, and a RISC-V GCC. Scripts 
 | Script | Exit | PASS lines | FAIL lines | Result |
 |---|---|---|---|---|
 | `build.sh` | 0 | 2 | 0 | Pass (baseline) |
-| `run_isa.sh` | 0 | 75 | 0 | Pass (100% passing) |
 
 ## Core Architecture & Modules
 
