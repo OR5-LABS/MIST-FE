@@ -36,7 +36,7 @@ static int run(int op, int rm, u32 a, u32 b, u32 c, u32 &y, int &f) {   // retur
     d->a = rnd(); d->b = rnd(); d->rm = rnd() % 5;                      // operands are latched at the start
     for (n = 1; !d->done && n < 500; n++) tick();
     y = d->dy; f = d->dflags;
-  } else { d->op = op; d->rm = rm; d->a = a; d->b = b; d->c = c; d->eval(); y = d->y; f = d->flags; }
+  } else { d->op = op; d->rm = rm; d->a = a; d->b = b; d->c = c; tick(); tick(); y = d->y; f = d->flags; }
   if (fault && ++nfault % 1000 == 0) y ^= 1;
   return n;
 }

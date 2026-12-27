@@ -1,5 +1,5 @@
 // ============================================================================
-// mist_fe_fpu.sv - IEEE 754 single-precision unit, combinational.
+// mist_fe_fpu.sv - IEEE 754 single-precision unit, two register ranks.
 //
 // Everything of RV32F except FDIV.S and FSQRT.S (see mist_fe_fdivsqrt.sv).
 // Add, multiply and the four fused operations share one datapath: they all compute
@@ -7,6 +7,9 @@
 // normalisation and rounding. Subnormal operands and results, the five rounding modes
 // and the flags {NV, DZ, OF, UF, NX} follow IEEE 754 with the RISC-V choices:
 // canonical NaN results, tininess detected after rounding.
+//
+// The inputs must be held; y and flags are valid in the second cycle after they are applied
+// (one rank registers the operands, the other the sum before normalisation).
 // ============================================================================
 
 package mist_fe_fpu_pkg;
@@ -53,14 +56,21 @@ endpackage
 module mist_fe_fpu
   import mist_fe_fpu_pkg::*;
 (
-  input  fpu_op_e      op,
-  input  logic [2:0]   rm,            // rounding mode (000 RNE, 001 RTZ, 010 RDN, 011 RUP, 100 RMM)
-  input  logic [31:0]  a,
-  input  logic [31:0]  b,
-  input  logic [31:0]  c,             // third operand (fused multiply-add only)
+  input  logic         clk,
+  input  fpu_op_e      op_i,
+  input  logic [2:0]   rm_i,          // rounding mode (000 RNE, 001 RTZ, 010 RDN, 011 RUP, 100 RMM)
+  input  logic [31:0]  a_i,
+  input  logic [31:0]  b_i,
+  input  logic [31:0]  c_i,           // third operand (fused multiply-add only)
   output logic [31:0]  y,
   output logic [4:0]   flags          // {NV, DZ, OF, UF, NX}
 );
+  // ---- first rank: operands ----------------------------------------------------
+  fpu_op_e     op;
+  logic [2:0]  rm;
+  logic [31:0] a, b, c;
+  always_ff @(posedge clk) begin op <= op_i; rm <= rm_i; a <= a_i; b <= b_i; c <= c_i; end
+
   // ---- operand classes -------------------------------------------------------
   typedef struct packed {
     logic sgn, zero, sub, inf, nan, snan;
@@ -136,11 +146,19 @@ module mist_fe_fpu
   // ---- integer to float enters here --------------------------------------------------
   wire          i_sgn = (op == FCVT_SW) & a[31];
   wire [31:0]   i_mag = i_sgn ? -a : a;
-  wire [F-1:0]  r    = is_i2f ? {i_mag, {(F-32){1'b0}}} : mag;
-  wire [10:0]   t    = is_i2f ? 11'd158 : t_add;                       // 127 + 31
-  wire          sr   = is_i2f ? i_sgn : s_add;
-  wire          str  = ~is_i2f & st;
-  wire          rz   = is_i2f ? (a == 32'd0) : zero;
+  // second rank: the sum or integer, its exponent and sign, and NaN and infinity results
+  logic [F-1:0] r;
+  logic [10:0]  t;
+  logic         sr, str, rz, spec_q, nv_q;
+  logic [31:0]  spec_y_q;
+  always_ff @(posedge clk) begin
+    r   <= is_i2f ? {i_mag, {(F-32){1'b0}}} : mag;
+    t   <= is_i2f ? 11'd158 : t_add;                                   // 127 + 31
+    sr  <= is_i2f ? i_sgn : s_add;
+    str <= ~is_i2f & st;
+    rz  <= is_i2f ? (a == 32'd0) : zero;
+    spec_q <= special & ~is_i2f;  spec_y_q <= special_y;  nv_q <= nv;
+  end
 
   // ---- normalisation, not below the subnormal exponent -----------------------------------
   logic [5:0]   lz;
@@ -185,9 +203,9 @@ module mist_fe_fpu
     y = 32'b0; flags = 5'b0;
     case (op)
       FADD, FSUB, FMUL, FMADD, FMSUB, FNMADD, FNMSUB, FCVT_SW, FCVT_SWU:
-        if (special & ~is_i2f) begin y = special_y; flags[4] = nv; end
-        else if (rz)           y = {sr, 31'b0};
-        else                   begin y = rnd[31:0]; flags[2:0] = rnd[34:32]; end
+        if (spec_q)  begin y = spec_y_q; flags[4] = nv_q; end
+        else if (rz) y = {sr, 31'b0};
+        else         begin y = rnd[31:0]; flags[2:0] = rnd[34:32]; end
       FMIN, FMAX: begin
         y = (ua.nan & ub.nan) ? FP_QNAN : ua.nan ? b : ub.nan ? a : (a_lt_b ^ (op == FMAX)) ? a : b;
         flags[4] = ab_snan;

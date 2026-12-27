@@ -1,18 +1,19 @@
 // ============================================================================
 // mist_fe_core.sv — RV32IMF, MULTI-CYCLE core. "MIST-FE" is an autonomous
 // floating-point embedded processor core: a deterministic FSM extended with the
-// single-precision F extension, wiring in the synthesizable combinational
-// `mist_fe_fpu` plus a 32-entry f-register file and a local FCSR (frm/fflags).
+// single-precision F extension: `mist_fe_fpu` for arithmetic, `mist_fe_fdivsqrt`
+// for division and square root, a 32-entry f-register file and a local FCSR (frm/fflags).
 //
-//   FETCH -> EXEC -> { alu/branch/jump/store/csr/system/FP-arith -> FETCH
+//   FETCH -> EXEC -> { alu/branch/jump/store/csr/system/FP-move -> FETCH
 //                      load/FLW -> LOAD -> FETCH
-//                      muldiv   -> MD   -> FETCH }
+//                      muldiv   -> MD   -> FETCH
+//                      FP arithmetic -> FP1 -> FP2 -> FETCH
+//                      FDIV/FSQRT -> FDIV -> FETCH }
 //
-// FP arithmetic is single-cycle (the FPU is combinational), so it retires
-// directly out of EXEC like an ALU op. FLW/FSW reuse the integer load/store
-// datapath but source/sink the f-register file. Misaligned data accesses are
-// completed in hardware as two beats (S_LOAD2 / S_STORE2), so they never trap;
-// a jump or taken branch to a target with bit 1 set does trap (IALIGN = 32).
+// FLW/FSW reuse the integer load/store datapath but source/sink the f-register
+// file. Misaligned data accesses are completed in hardware as two beats
+// (S_LOAD2 / S_STORE2), so they never trap; misaligned atomics do, and so does a
+// jump or taken branch to a target with bit 1 set (IALIGN = 32).
 // ============================================================================
 `include "mist_fe_pkg.sv"
 
@@ -80,7 +81,7 @@ module mist_fe_core
 `endif
 );
   typedef enum logic [3:0] { S_FETCH, S_EXEC, S_LOAD, S_MD, S_FDIV, S_LOAD2, S_STORE2, S_HALTED,
-                             S_AMO_LD, S_AMO_ST } state_e;
+                             S_AMO_LD, S_AMO_ST, S_FP1, S_FP2 } state_e;
   state_e state;
 
   // ---- debug-mode state (RISC-V external debug) ----------------------------
@@ -225,7 +226,7 @@ module mist_fe_core
         end else d_illegal=1;
       end
       // fused multiply-add family (funct2 = instr[26:25] = 00 -> single). rs3 =
-      // instr[31:27] reads the f-regfile's 3rd port; retires in EXEC like FADD.
+      // instr[31:27] reads the f-regfile's 3rd port.
       OP_MADD:  begin d_is_fp=1; d_fp_wb_f=1; d_fp_op=FMADD;  d_fp_has_rm=1; if (instr[26:25]!=2'b00) d_illegal=1; end
       OP_MSUB:  begin d_is_fp=1; d_fp_wb_f=1; d_fp_op=FMSUB;  d_fp_has_rm=1; if (instr[26:25]!=2'b00) d_illegal=1; end
       OP_NMSUB: begin d_is_fp=1; d_fp_wb_f=1; d_fp_op=FNMSUB; d_fp_has_rm=1; if (instr[26:25]!=2'b00) d_illegal=1; end
@@ -349,8 +350,10 @@ module mist_fe_core
   wire [XLEN-1:0] fpu_y;
   wire [4:0]      fpu_flags;
   mist_fe_fpu u_fpu (                   // FDIV/FSQRT handled by the iterative unit
-    .op(fpu_op_e'(d_fp_op)), .rm(eff_rm), .a(fpu_a), .b(frdata2), .c(frdata3), .y(fpu_y), .flags(fpu_flags)
+    .clk(clk), .op_i(fpu_op_e'(d_fp_op)), .rm_i(eff_rm), .a_i(fpu_a), .b_i(frdata2), .c_i(frdata3), .y(fpu_y), .flags(fpu_flags)
   );
+
+  wire d_is_fpu = d_is_fp && !d_is_fds && !d_fp_rawmv;   // three cycles: S_EXEC, S_FP1, S_FP2
 
   // ---- iterative FDIV.S / FSQRT.S (multi-cycle, synthesizable) --------------
   wire         fds_busy, fds_done;
@@ -475,7 +478,7 @@ module mist_fe_core
   wire [3:0]       irq_cause;
 
   wire commit = (state==S_EXEC && !d_mem_re && !d_is_md && !d_mem_we && !d_is_fds
-                              && !amo_mem_ex) ||         // (SC-fail commits here, rd=1)
+                              && !d_is_fpu && !amo_mem_ex) ||         // (SC-fail commits here, rd=1)
                 ex_trap ||                               // a trap ends any instruction in EXEC
                 (state==S_EXEC && d_mem_we && !mis) ||   // aligned store commits in EXEC
                 (state==S_LOAD && !mis) ||               // aligned load commits in LOAD
@@ -483,6 +486,7 @@ module mist_fe_core
                 (state==S_STORE2) ||
                 (state==S_MD && md_done) ||
                 (state==S_FDIV && fds_done) ||
+                (state==S_FP2) ||
                 (state==S_AMO_LD && is_lr) ||            // LR.W: load-only
                 (state==S_AMO_ST);                        // AMO<op> / SC-success
 
@@ -586,7 +590,8 @@ module mist_fe_core
     else                        f_wb = fpu_y;         // arith / FCVT.S.W
   end
   assign ff_we = commit && !ex_trap &&
-                 ((state==S_EXEC && d_fp_wb_f && !d_is_fds) ||
+                 ((state==S_EXEC && d_fp_wb_f && !d_is_fds && !d_is_fpu) ||
+                  (state==S_FP2 && d_fp_wb_f) ||
                   (state==S_FDIV) ||
                   ((state==S_LOAD || state==S_LOAD2) && d_is_flw));
 
@@ -650,6 +655,7 @@ module mist_fe_core
           else if (d_mem_re && !ex_trap)        state <= S_LOAD;
           else if (d_is_md  && !ex_trap)        state <= S_MD;
           else if (d_is_fds && !ex_trap)        state <= S_FDIV;
+          else if (d_is_fpu && !ex_trap)        state <= S_FP1;
           else if (d_mem_we && !ex_trap && mis) state <= S_STORE2;  // misaligned store: 2nd beat
           else begin
             // SC-fail / plain store / trap all drop any live reservation
@@ -677,6 +683,8 @@ module mist_fe_core
           pc <= next_pc; state <= S_FETCH;
         end
         S_MD:   if (md_done)  begin pc <= next_pc; state <= S_FETCH; end
+        S_FP1:  state <= S_FP2;
+        S_FP2:  begin pc <= next_pc; state <= S_FETCH; end
         S_FDIV: if (fds_done) begin pc <= next_pc; state <= S_FETCH; end
         S_HALTED: if (dbg_resumereq) begin               // resume from debug mode
           dbg_mode <= 1'b0; pc <= dpc; state <= S_FETCH;
