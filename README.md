@@ -43,26 +43,44 @@ A compact **RV32IMAF** core with a single-precision FPU, for embedded control, e
 
 ---
 
-## Resource Utilization
+## Performance
 
-Synthesized and implemented using **AMD Vivado** for the `xc7a100tcsg324-1`.
+Measured on a Digilent Arty A7-100T at 50 MHz, code and data in on-chip block RAM, GCC 14.2.0. CoreMark uses the unmodified EEMBC sources and runs for more than 10 seconds; Dhrystone is built without inlining.
 
-| Configuration | LUTs | BRAM | DSP |
-| :--- | :---: | :---: | :---: |
-| **MIST-FE Core** (OOC) | 5,753 | 0 | 14 |
+| Benchmark | Score | at 50 MHz |
+| :--- | :---: | :---: |
+| CoreMark, `rv32im` | **1.842 CoreMark/MHz** | 92.1 CoreMark |
+| Dhrystone 2.1 | **0.752 DMIPS/MHz** | 37.6 DMIPS |
+
+The core reads memory in the same cycle as the address; the board design provides this with block RAMs that read on the falling clock edge. The scores apply to such a memory.
+
+Board logs and the steps to reproduce the scores: [fpga/arty_bench/](fpga/arty_bench/).
 
 ---
 
-## Benchmark Metrics
+## FPGA Implementation
 
-Measured on FPGA **Arty A7-100T**.
+Core only, placed and routed with AMD Vivado 2023.2 for the Artix-7 `xc7a100tcsg324-1` (slowest speed grade).
 
-| Benchmark | At 50 MHz |
+| | |
+| :--- | :---: |
+| Clock (timing met) | 50 MHz |
+| LUTs | 5,120 |
+| Registers | 1,369 |
+| DSP blocks | 14 |
+| Block RAM | 0 |
+
+---
+
+## Verification
+
+| Method | Result |
 | :--- | :--- |
-| **CoreMark 1.0** (10 iter) | **1.4289 CoreMark/MHz** |
-| **Dhrystone 2.1** (1,000 runs) | **0.502 DMIPS/MHz** |
+| RISC-V architecture tests (`riscv-arch-test`, Sail reference) | **201 / 201** |
+| Berkeley TestFloat vectors, all rounding modes | 123,746,352, 0 wrong |
+| Upstream `riscv-tests` | 87 / 88; the other one tests memory protection |
 
-Detailed results: **[tests.md](tests.md)**
+Details: [tests.md](tests.md).
 
 ---
 
@@ -128,6 +146,7 @@ MIST-FE/
 │   ├── mist_fe_debug.sv        JTAG DTM + RISC-V Debug Module (0.13 spec)
 │   └── mist_fe_soc.sv          minimal SoC wrapper (IMEM, DRAM, CLINT, tohost)
 ├── tb/                         testbenches
+├── fpga/arty_bench/            benchmarks on the Arty A7-100T
 ├── tests/                      regression list (expected.txt), FPU vectors and bench, riscv-tests, arch-test set-up
 ├── programs/                   smoke test generator
 ├── sw/                         firmware, binary-to-hex utilities, linker script

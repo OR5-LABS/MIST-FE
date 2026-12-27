@@ -1,0 +1,60 @@
+Implementation of the MIST-FE benchmark SoC, Arty A7-100T (xc7a100tcsg324-1), Vivado 2023.2, commit e9c41ac (RTL 4775214)
+RESULT clk=50MHz WNS=0.352 WHS=0.122
+
+Slowest paths
+Slack (MET) :             0.352ns  (required time - arrival time)
+  Source:                 u_soc/u_core/u_fpu/r_reg[42]/C
+  Destination:            u_soc/u_core/u_rf/regs_reg_r2_0_31_30_31/DP/I
+  Data Path Delay:        19.115ns  (logic 5.577ns (29.177%)  route 13.538ns (70.823%))
+  Logic Levels:           31  (CARRY4=9 LUT2=1 LUT3=3 LUT4=6 LUT5=5 LUT6=7)
+Slack (MET) :             0.363ns  (required time - arrival time)
+  Source:                 u_soc/u_core/u_fpu/r_reg[42]/C
+  Destination:            u_soc/u_core/u_rf/regs_reg_r1_0_31_30_31/DP/I
+  Data Path Delay:        19.261ns  (logic 5.577ns (28.955%)  route 13.684ns (71.045%))
+  Logic Levels:           31  (CARRY4=9 LUT2=1 LUT3=3 LUT4=6 LUT5=5 LUT6=7)
+Slack (MET) :             0.376ns  (required time - arrival time)
+  Source:                 u_soc/u_core/u_fpu/r_reg[42]/C
+  Destination:            u_soc/u_core/u_frf/fregs_reg_r3_0_31_18_23/RAMC/I
+  Data Path Delay:        19.322ns  (logic 5.577ns (28.863%)  route 13.745ns (71.137%))
+  Logic Levels:           31  (CARRY4=9 LUT2=1 LUT3=2 LUT4=5 LUT5=6 LUT6=8)
+Slack (MET) :             0.378ns  (required time - arrival time)
+  Source:                 u_soc/u_core/u_fpu/r_reg[42]/C
+  Destination:            u_soc/u_core/u_frf/fregs_reg_r2_0_31_30_31/DP/I
+  Data Path Delay:        19.085ns  (logic 5.453ns (28.572%)  route 13.632ns (71.428%))
+  Logic Levels:           30  (CARRY4=9 LUT2=1 LUT3=2 LUT4=6 LUT5=4 LUT6=8)
+Slack (MET) :             0.393ns  (required time - arrival time)
+  Source:                 u_soc/u_core/u_fpu/r_reg[42]/C
+  Destination:            u_soc/u_core/u_frf/fregs_reg_r1_0_31_30_31/DP/I
+  Data Path Delay:        19.229ns  (logic 5.453ns (28.359%)  route 13.776ns (71.641%))
+  Logic Levels:           30  (CARRY4=9 LUT2=1 LUT3=2 LUT4=6 LUT5=4 LUT6=8)
+
+Timing summary
+| Design Timing Summary
+| ---------------------
+------------------------------------------------------------------------------------------------
+
+    WNS(ns)      TNS(ns)  TNS Failing Endpoints  TNS Total Endpoints      WHS(ns)      THS(ns)  THS Failing Endpoints  THS Total Endpoints     WPWS(ns)     TPWS(ns)  TPWS Failing Endpoints  TPWS Total Endpoints  
+    -------      -------  ---------------------  -------------------      -------      -------  ---------------------  -------------------     --------     --------  ----------------------  --------------------  
+      0.352        0.000                      0                 6266        0.122        0.000                      0                 6266        3.000        0.000                       0                  1740  
+
+
+All user specified timing constraints are met.
+Utilisation by module
+|    Instance    |      Module      | Total LUTs | Logic LUTs | LUTRAMs | SRLs |  FFs | RAMB36 | RAMB18 | DSP Blocks |
++----------------+------------------+------------+------------+---------+------+------+--------+--------+------------+
+| arty_top       |            (top) |       5167 |       5057 |     110 |    0 | 1467 |     24 |      0 |         14 |
+|   (arty_top)   |            (top) |          1 |          1 |       0 |    0 |    4 |      0 |      0 |          0 |
+|   u_soc        |         arty_soc |       5166 |       5056 |     110 |    0 | 1463 |     24 |      0 |         14 |
+|     (u_soc)    |         arty_soc |         47 |         47 |       0 |    0 |   94 |     24 |      0 |          0 |
+|     u_core     |     mist_fe_core |       5120 |       5010 |     110 |    0 | 1369 |      0 |      0 |         14 |
+|       (u_core) |     mist_fe_core |         14 |         14 |       0 |    0 |  171 |      0 |      0 |          0 |
+|       u_csr    |      mist_fe_csr |        531 |        531 |       0 |    0 |  573 |      0 |      0 |          0 |
+|       u_fds    | mist_fe_fdivsqrt |        387 |        387 |       0 |    0 |  229 |      0 |      0 |          0 |
+|       u_fpu    |      mist_fe_fpu |       1395 |       1395 |       0 |    0 |  174 |      0 |      0 |          2 |
+|       u_frf    | mist_fe_fregfile |        108 |         42 |      66 |    0 |    0 |      0 |      0 |          0 |
+|       u_md     |   mist_fe_muldiv |        442 |        442 |       0 |    0 |  222 |      0 |      0 |         12 |
+|       u_rf     |  mist_fe_regfile |       2261 |       2217 |      44 |    0 |    0 |      0 |      0 |          0 |
++----------------+------------------+------------+------------+---------+------+------+--------+--------+------------+
+* Note: The sum of lower-level cells may be larger than their parent cells total, due to cross-hierarchy LUT combining
+
+

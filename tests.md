@@ -91,19 +91,30 @@ Clock cycles with fetch, measured in simulation over 16 instructions each, memor
 
 ## FPGA implementation
 
-Core alone, out of context, placed and routed with Vivado 2023.2 for `xc7a100tcsg324-1` at a 20 ns clock:
+Vivado 2023.2, `xc7a100tcsg324-1`, after place and route. Core only:
 
-| LUTs | Registers | DSP | BRAM | Worst slack |
-| :---: | :---: | :---: | :---: | :---: |
-| 5,753 | 1,443 | 14 | 0 | +0.525 ns (50 MHz met) |
+| Build | LUTs | Registers | DSP | BRAM | Worst slack |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| Benchmark design on the board, 50 MHz | 5,120 | 1,369 | 14 | 0 | setup +0.352 ns, hold +0.122 ns (timing met) |
+| Core alone, out of context, 50 MHz | 5,753 | 1,443 | 14 | 0 | setup +0.525 ns (timing met) |
 
 ---
 
 ## Benchmarks
 
-Measured on the Digilent Arty A7-100T at 50 MHz:
+Digilent Arty A7-100T at 50 MHz, code and data in on-chip block RAM, xPack GCC 14.2.0, `-march=rv32im_zicsr`. CoreMark uses the unmodified EEMBC sources. Dhrystone 2.1 is built without inlining.
 
-| Benchmark | Parameters | Score |
-| :--- | :---: | :---: |
-| CoreMark 1.0 | 10 iterations | 1.4289 CoreMark/MHz |
-| Dhrystone 2.1 | 1,000 runs | 0.502 DMIPS/MHz |
+| Benchmark | Run | Cycles | Time from cycles | Time measured by the PC | Score |
+| :--- | :--- | ---: | ---: | ---: | :--- |
+| CoreMark 1.0 | 2,500 iterations, CRCs correct | 1,356,933,907 | 27.14 s | 27.15 s | **1.842 CoreMark/MHz** (92.1 CoreMark) |
+| Dhrystone 2.1 | 500,000 runs | 378,000,039 | 7.56 s | 7.57 s | **0.752 DMIPS/MHz** (37.6 DMIPS) |
+
+The time measured by the PC is the interval between the UART lines printed at the start and at the end of the run.
+
+**Memory timing.** The core expects instruction and data words in the same cycle as the address. The board design meets this with block RAMs that read on the falling clock edge. The address of a load is computed one cycle before the read and held, so its path to the memory has one and a half cycles; the timing constraints say so, and a check in the simulation of the design stops if it does not hold.
+
+**Compiler options.** CoreMark: `-O3 -funroll-all-loops -finline-limit=10000 --param max-inline-insns-auto=200 -mbranch-cost=1 -fno-code-hoisting -fno-if-conversion2`. Dhrystone: `-O3 -fno-inline -mbranch-cost=1 -fno-code-hoisting -fno-if-conversion2`.
+
+Earlier versions of this report gave 1.4289 CoreMark/MHz and 0.502 DMIPS/MHz, from 10 iterations and 1,000 runs. Built at `-O2`, and for Dhrystone with byte-by-byte string functions, the present RTL gives 1.420 CoreMark/MHz and 0.530 DMIPS/MHz (simulation, GCC 14.2.0), close to the earlier scores: the increase comes from the compiler options and the library, not from the core.
+
+Logs: [fpga/arty_bench/results/](fpga/arty_bench/results/).
