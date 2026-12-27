@@ -3,7 +3,7 @@
 # MIST-FE
 
 <p align="center">
-  <img src="https://img.shields.io/badge/ISA-RV32IMF-orange" alt="ISA"/>
+  <img src="https://img.shields.io/badge/ISA-RV32IMAF-orange" alt="ISA"/>
   <img src="https://img.shields.io/badge/Extensions-Zicsr-blue" alt="Extensions"/>
   <img src="https://img.shields.io/badge/License-MIT-green" alt="License"/>
   <a href="https://www.linkedin.com/company/open-risc-v/"><img src="https://img.shields.io/badge/LinkedIn-Follow-0077B5" alt="LinkedIn Follow"/></a>
@@ -12,7 +12,7 @@
 
 </div>
 
-A compact **RV32IMF** core with a single-precision FPU, for embedded control, edge DSP, robotics and resource-constrained FPGA soft-cores.
+A compact **RV32IMAF** core with a single-precision FPU, for embedded control, edge DSP, robotics and resource-constrained FPGA soft-cores.
 
 ![diagram](diagram.svg)
 
@@ -22,7 +22,7 @@ A compact **RV32IMF** core with a single-precision FPU, for embedded control, ed
 
 | | |
 | :--- | :--- |
-| **ISA** | `RV32IMF_Zicsr` |
+| **ISA** | `RV32IMAF_Zicsr_Zifencei` |
 | **Microarchitecture** | Multi-cycle FSM, non-pipelined, deterministic |
 | **Floating-Point Unit** | Single-precision (binary32) FPU + iterative FDIV/FSQRT |
 | **Privilege Modes** | Machine (M) |
@@ -35,7 +35,8 @@ A compact **RV32IMF** core with a single-precision FPU, for embedded control, ed
 
 ## Features
 
-- **Rounding and flags:** all five rounding modes (RNE, RTZ, RDN, RUP, RMM), sticky exception flags (NV, DZ, OF, UF, NX), and a trap on illegal rounding modes
+- **IEEE 754 single precision** with subnormal operands and results, all five rounding modes (RNE, RTZ, RDN, RUP, RMM), sticky exception flags (NV, DZ, OF, UF, NX), and a trap on illegal rounding modes
+- **`mstatus.FS`** tracks the floating-point state and switches the FPU off
 - **Misaligned integer and floating-point loads and stores** complete in hardware as two memory accesses, without a trap
 - **Debugger functions:** halt, resume, single-step, inspection of `x0`–`x31`, `f0`–`f31` and CSRs, memory read and write
 - **Plain SystemVerilog** without proprietary IP
@@ -48,7 +49,7 @@ Synthesized and implemented using **AMD Vivado** for the `xc7a100tcsg324-1`.
 
 | Configuration | LUTs | BRAM | DSP |
 | :--- | :---: | :---: | :---: |
-| **MIST-FE Core** (OOC) | 8,020 | 0 | 14 |
+| **MIST-FE Core** (OOC) | 5,753 | 0 | 14 |
 
 ---
 
@@ -84,7 +85,9 @@ Set `RISCV_TC=/path/to/toolchain/bin` to point at a non-`PATH` toolchain.
 ./build.sh sim        # smoke test
 ./build.sh cosim      # co-simulate against golden Python RV32IM model
 ./build.sh fptest     # directed floating-point tests
+./build.sh fpu        # FPU against stored Berkeley TestFloat vectors
 ./build.sh roundtest  # dynamic rounding & FCSR trap suite
+./build.sh privtest   # mstatus.FS, CSR access rules, atomics alignment, traps
 ./build.sh rvfi       # RISC-V Formal Interface trace self-check
 ./build.sh debug      # JTAG DTM & Debug Module verification
 ./build.sh clean      # remove build artifacts
@@ -97,16 +100,18 @@ Set `RISCV_TC=/path/to/toolchain/bin` to point at a non-`PATH` toolchain.
 
 ## Floating-Point Unit & Rounding Architecture
 
-| Group | Instructions | Latency / Cycles | Notes |
+Clock cycles for each instruction, with fetch, measured in simulation:
+
+| Group | Instructions | Cycles | Notes |
 | :--- | :--- | :---: | :--- |
-| **Arithmetic** | `FADD.S`, `FSUB.S`, `FMUL.S` | 1 | Combinational execution, retires from `EXEC` |
-| **Fused Multiply-Add** | `FMADD.S`, `FMSUB.S`, `FNMADD.S`, `FNMSUB.S` | 1 | Single-cycle fused operation |
-| **Division / Sqrt** | `FDIV.S`, `FSQRT.S` | ~51 / ~27 | Multi-cycle iterative digit recurrence, one result digit per cycle |
-| **Compare / MinMax** | `FEQ.S`, `FLT.S`, `FLE.S`, `FMIN.S`, `FMAX.S` | 1 | IEEE-754 quiet/signaling NaN compliant |
-| **Conversions** | `FCVT.W.S`, `FCVT.WU.S`, `FCVT.S.W`, `FCVT.S.WU` | 1 | Integer/float register conversion |
-| **Sign-Injection** | `FSGNJ.S`, `FSGNJN.S`, `FSGNJX.S` | 1 | Bitwise sign manipulation |
-| **Classify** | `FCLASS.S` | 1 | 10-bit numerical classification |
-| **Load / Store** | `FLW`, `FSW` | 2–3 | Reuses integer memory AGU with unaligned handling |
+| **Arithmetic** | `FADD.S`, `FSUB.S`, `FMUL.S` | 4 | One datapath computes a·b + c; add and multiply are cases of it |
+| **Fused Multiply-Add** | `FMADD.S`, `FMSUB.S`, `FNMADD.S`, `FNMSUB.S` | 4 | One rounding of the exact result |
+| **Division / Sqrt** | `FDIV.S`, `FSQRT.S` | 32 | One result bit per cycle; up to 82 with subnormal operands or results, 4 for special values |
+| **Compare / MinMax** | `FEQ.S`, `FLT.S`, `FLE.S`, `FMIN.S`, `FMAX.S` | 4 | Quiet and signaling NaN as in the F extension |
+| **Conversions** | `FCVT.W.S`, `FCVT.WU.S`, `FCVT.S.W`, `FCVT.S.WU` | 4 | |
+| **Sign-Injection, Classify** | `FSGNJ.S`, `FSGNJN.S`, `FSGNJX.S`, `FCLASS.S` | 4 | |
+| **Moves** | `FMV.X.W`, `FMV.W.X` | 2 | |
+| **Load / Store** | `FLW`, `FSW` | 3, 2 | One more when misaligned |
 
 ---
 
@@ -116,14 +121,14 @@ Set `RISCV_TC=/path/to/toolchain/bin` to point at a non-`PATH` toolchain.
 MIST-FE/
 ├── rtl/
 │   ├── common/                 shared leaf cells (pkg, ALU, RegFile, MulDiv, CSR, ImmGen, Branch)
-│   ├── mist_fe_core.sv         multi-cycle RV32IMF datapath & control FSM
+│   ├── mist_fe_core.sv         multi-cycle RV32IMAF datapath & control FSM
 │   ├── mist_fe_fpu.sv          single-precision IEEE-754 FPU
 │   ├── mist_fe_fdivsqrt.sv     iterative division & square-root engine
 │   ├── mist_fe_fregfile.sv     32×32-bit floating-point register file (f0–f31)
 │   ├── mist_fe_debug.sv        JTAG DTM + RISC-V Debug Module (0.13 spec)
 │   └── mist_fe_soc.sv          minimal SoC wrapper (IMEM, DRAM, CLINT, tohost)
 ├── tb/                         testbenches
-├── tests/                      regression test baseline (expected.txt)
+├── tests/                      regression list (expected.txt), FPU vectors and bench, riscv-tests, arch-test set-up
 ├── programs/                   smoke test generator
 ├── sw/                         firmware, binary-to-hex utilities, linker script
 └── tools/                      golden Python ISA model + co-simulation driver

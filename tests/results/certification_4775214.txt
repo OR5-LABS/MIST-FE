@@ -1,0 +1,21 @@
+Certification tests, MIST-FE
+RTL: commit 4775214
+Suite: riscv-arch-test ff048d2, expected values from the Sail RISC-V model 0.17.1
+Compiler: xPack riscv-none-elf-gcc 15.2.0-1. Simulator: Verilator 5.036. Bench: tests/act
+
+priv/Exceptions              7/7
+priv/Interrupts              12/12
+priv/Sm                      30/30
+priv/ZicsrF                  1/1
+rv32i/F                      80/80
+rv32i/I                      39/39
+rv32i/M                      8/8
+rv32i/Zaamo                  9/9
+rv32i/Zalrsc                 2/2
+rv32i/Zicntr                 2/2
+rv32i/Zicsr                  6/6
+rv32i/Zifencei               1/1
+rv32i/Zmmul                  4/4
+TOTAL 201/201 passed
+
+Control, the same tests on the RTL before the fixes (commit 0f0fc8e): 133/201 passed

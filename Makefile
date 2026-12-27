@@ -1,6 +1,6 @@
 # Makefile -- top-level entry point for MIST-FE workflows
 
-.PHONY: all sim cosim fptest roundtest rvfi debug test clean help
+.PHONY: all sim cosim fptest roundtest privtest fpu rvfi debug test clean help
 
 all: sim
 
@@ -15,6 +15,12 @@ fptest:
 
 roundtest:
 	./build.sh roundtest
+
+privtest:
+	./build.sh privtest
+
+fpu:
+	./build.sh fpu
 
 rvfi:
 	./build.sh rvfi
@@ -35,6 +41,8 @@ help:
 	@echo "  make cosim        run lockstep co-simulation against golden ISA model"
 	@echo "  make fptest       run directed floating-point instruction suite"
 	@echo "  make roundtest    run directed dynamic-rounding & FCSR trap suite"
+	@echo "  make privtest     run directed privileged-architecture suite"
+	@echo "  make fpu          check the FPU against stored TestFloat vectors"
 	@echo "  make rvfi         validate RISC-V Formal Interface trace"
 	@echo "  make debug        test JTAG DTM & Debug Module"
 	@echo "  make test         run full regression battery against tests/expected.txt"

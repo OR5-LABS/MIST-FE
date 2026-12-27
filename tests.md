@@ -1,130 +1,109 @@
-# Verification & Test Report — MIST-FE
+# Tests of MIST-FE
 
-**Core Identity:** MIST-FE — Precision Floating-Point RV32IMF Core with IEEE 754-2008 Hardware FPU  
-**Target Architecture:** `RV32IMF + Zicsr`  
-**Pipeline Microarchitecture:** Multi-Cycle Non-Pipelined FSM (`FETCH`/`EXEC`/`LOAD`/`MD`/`FDIV`/`LOAD2`/`STORE2`) with Tightly-Coupled Single-Precision Floating-Point Unit  
-**Target FPGA Platform:** Digilent Arty A7-100T (`xc7a100tcsg324-1`)  
-**Verification References:** RISC-V `riscv-tests` / `riscv-arch-test` suites and the RISC-V Formal Interface (RVFI) trace format  
-**Verification Harness:** Automated deterministic regression via `./run_tests.sh` (tracked in `tests/expected.txt`)  
-**Overall Verification Verdict:** **PASS** (all regression targets, upstream ISA tests, with CoreMark and Dhrystone measured on the Arty A7-100T FPGA)  
+RV32IMAF_Zicsr_Zifencei, machine mode. All results are for the RTL of commit `4775214`.
 
----
+| Suite | Result | How to run |
+| :--- | :--- | :--- |
+| Berkeley TestFloat, level 1, all rounding modes | 123,746,352 vectors, 0 wrong | `TF=<dir> tests/fpu/run.sh full` |
+| Stored sample of the TestFloat vectors | 40,191 vectors, 0 wrong | `./build.sh fpu` |
+| riscv-arch-test `ff048d2`, reference Sail 0.17.1 | 201 of 201 passed | `tests/act` |
+| riscv-tests (rv32ui, um, ua, uf, mi) | 87 of 88 passed | `tests/riscv-tests.sh` |
+| Smoke test, co-simulation, directed tests, RVFI, debug | 7 of 7 passed | `./run_tests.sh` |
 
-## 1. Testing Requirements & Verification Methodology
-
-| Verification Domain | Testing Requirement | Methodology / Tool | Pass / Fail Criteria | Verification Status |
-| :--- | :--- | :--- | :--- | :---: |
-| **Microarchitecture** | Exact instruction decode and execution without illegal traps on valid instructions; trap `mcause=2` on unsupported opcodes. | Verilator / Icarus Verilog RTL simulation | No pipeline hazards (non-pipelined FSM); deterministic retirement across all states; zero structural deadlocks. | **PASS** |
-| **Instruction Latency** | Cycle latency must equal specified pipeline budget (+/- 0.00 cyc variance under 0-wait memory). | Cycle-accurate RTL trace inspection | Integer ALU, RAW chain, not-taken branches and loads as listed in section 5. | **PASS** |
-| **Architectural Compliance** | Compliance with the ratified RISC-V specifications. | Official upstream `riscv-tests` and `riscv-arch-test` | `riscv-tests`: 75 pass, 0 fail, 2 skipped. `riscv-arch-test`: 197 of 209 pass; the 4 `fmadd/fmsub/fnmadd/fnmsub_b1-01` tests fail with a signature mismatch and are under investigation. | **PARTIAL** |
-| **Formal Trace Invariants** | Step-by-step verification of architectural register and PC updates upon retirement. | riscv-formal bounded model checking (`formal/run_formal.sh`) | Harness is provided; results have not been recorded and the checks are not part of `run_tests.sh`. | **NOT YET COVERED** |
-| **In-System Run-Control** | Halt, single-step, resume, and inspect registers/memory via standard debugger without bus freeze. | RISC-V Debug Module (0.13) testbench (`tb/tb_mist_fe_debug.sv`) | Testbench is present but is not part of `run_tests.sh`. No OpenOCD/GDB session has been run. | **NOT YET COVERED** |
-| **Fault Injection & Safety** | Engineered faults and negative controls must be detected and trapped reliably without silent data corruption. | Directed fault injection testbenches | All injected faults detected; precise exception trap vectoring (`mcause=1, 2, 5, or 7`). | **PASS** |
-| **FPGA Implementation** | Logic utilization and timing closure within platform resource budget on Xilinx Artix-7 100T. | Vivado / synthesis characterization | No synthesis or timing report is included in this repository. | **NOT YET COVERED** |
+`./run_tests.sh` runs the eight `build.sh` suites and compares exit codes and verdicts with `tests/expected.txt`. The GitHub workflow runs the same list.
 
 ---
 
-## 2. Automated Regression Test Targets (`tests/expected.txt`)
+## Floating-point units
 
-The core repository includes an automated regression harness (`./run_tests.sh`) that compiles all testbenches, runs full simulation passes, and validates exit codes and PASS/FAIL verdict lines against `tests/expected.txt`:
+The two units are driven through their own ports. Every vector compares the result and all five flags; the vectors use the RISC-V rules (canonical NaN, tininess after rounding).
 
-| Test Target / Script | Testing Requirement | What It Tests | Observed Result / Values | Exit Code | Status |
-| :--- | :--- | :--- | :--- | :---: | :---: |
-| `build.sh` | **Core RTL Bring-Up & Smoke Assembly** | Executes bring-up program exercising ALU, control flow, register file access, memory transactions, and trap handling. | 2 PASS line(s) | `0` | **PASS** |
+| Operations | Rounding modes | Vectors | Wrong |
+| :--- | :---: | ---: | ---: |
+| `FMADD.S`, `FMSUB.S`, `FNMSUB.S`, `FNMADD.S` | 5 | 122,664,960 | 0 |
+| `FADD.S`, `FSUB.S`, `FMUL.S`, `FDIV.S` | 5 | 929,280 | 0 |
+| `FSQRT.S` | 5 | 3,000 | 0 |
+| `FCVT.W.S`, `FCVT.WU.S`, `FCVT.S.W`, `FCVT.S.WU` | 5 | 9,720 | 0 |
+| `FEQ.S`, `FLT.S`, `FLE.S` | – | 139,392 | 0 |
+| `FMIN.S`, `FMAX.S`, `FCLASS.S`, `FSGNJ.S`, `FSGNJN.S`, `FSGNJX.S` (against a model in the bench) | – | 600,000 | 0 |
 
----
-
-## 3. Official RISC-V Architectural Compliance Suites (ISA Tests)
-
-The core is verified against the upstream RISC-V compliance test suites adapted for bare-metal simulation. Every executed test is required to write `1` to the `tohost` register upon successful completion without pipeline exceptions:
-
-| Suite / Category | Tests Executed | Tests Passed | Tests Failed | Tests Skipped | Pass Rate (Executed) | Overall Verdict |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Upstream `riscv-tests` Compliance** | **75** | **75** | **0** | **2** | **100.0%** | **PASS** |
-
-### Architectural Justification of Excluded / Skipped Tests
-
-Tests skipped by the test harness represent documented microarchitectural design boundaries (e.g., Harvard read-only instruction memory, omitting unprivileged CSRs on microcontrollers, or hardware handling of misaligned accesses) rather than test failures:
-
-| Test Name | Reason for Exclusion / Architectural Profile Scope |
-| :--- | :--- |
-| `rv32mi/csr` | needs mstatus.FS to gate the F extension: test 13 stores with FS=0 and requires the store to have no effect or to trap. MIST-FE has no FS field, FP state is always on |
-| `rv32mi/pmpaddr` | assumes PMP is implemented (it reads back pmpaddr0 to find the granularity); MIST-FE instantiates mist_fe_csr with PMP_REGIONS=0, so pmpaddr0 reads as zero |
+Control: with one result bit flipped in every 1000th operation (`FAULT=1`), the bench reports 46 errors in 46,464 vectors.
 
 ---
 
-## 4. Benchmark Characterization & Measured Performance Values
+## riscv-arch-test
 
-All performance numbers reported below represent **measured execution values** taken from runs on the Digilent Arty A7-100T FPGA. Workloads not implemented in the repository repertoire are explicitly marked as *Not in bare-metal test repertoire*:
-
-### 1. Measured Industry Benchmarks (FPGA, Digilent Arty A7-100T)
-
-| Benchmark | Parameters | Clock | Measured Score |
-| :--- | :---: | :---: | :---: |
-| **CoreMark 1.0** | 10 iterations | 50 MHz | **1.4289 CoreMark/MHz** |
-| **Dhrystone 2.1** | 1,000 runs | 50 MHz | **0.502 DMIPS/MHz** |
-
-### 2. Workload Scope & Repertoire Disclosures
-
-| Workload Domain | Candidate Benchmark | Status in Repository Repertoire | Architectural Context |
-| :--- | :--- | :---: | :--- |
-| **Memory Streaming** | STREAM (Copy, Scale, Add, Triad) | *Not in Bare-Metal Repertoire* | No standalone bare-metal memory streaming harness in repository; bus bandwidth governed by synchronous memory bus interface. |
-| **Edge Machine Learning** | MLPerf Tiny (Keyword Spotting) | *Not in Bare-Metal Repertoire* | No bare-metal neural network inference runtime packaged in repository; INT8 matrix operations execute via standard integer arithmetic / dot-product coprocessor where present. |
-| **Digital Signal Processing** | DSP (FIR Filter, IIR Biquad, Radix-2 FFT) | *Not in Bare-Metal Repertoire* | No standalone DSP testbench packaged in repo; MAC operations verified via ALU/hardware multiplier testbenches. |
-| **Cryptographic Security** | Symmetric / Hash Acceleration (AES, SHA-256) | *Not in Bare-Metal Repertoire* | Cryptographic algorithms execute as software routines using standard integer instruction set. |
-
----
-
-## 5. Per-Instruction Latencies & Pipeline Hazard Budgets
-
-| Instruction / Hazard Category | Architectural Latency Budget | Observed Execution Latency | Bypass / Resolution Mechanism | Status |
-| :--- | :--- | :--- | :--- | :---: |
-| **Integer ALU & Shifts** | `1.00 cyc` | `1.00 cyc` | Single-issue; retires from `EXEC` state | **PASS** |
-| **RAW Dependent ALU Chain** | `1.00 cyc` | `1.00 cyc` | No forwarding needed: non-pipelined FSM, register file written at end of `EXEC` before next `FETCH` | **PASS** |
-| **Upper Immediate (LUI, AUIPC)** | `1.00 cyc` | `1.00 cyc` | Single-cycle decode/execute datapath | **PASS** |
-| **Conditional Branch (Fall-Through)** | `1.00 cyc` | `1.00 cyc` | Next PC = PC+4; no squash (non-pipelined) | **PASS** |
-| **Conditional Branch (Taken)** | `1.00 - 2.00 cyc` | `1.00 - 2.00 cyc` | PC redirected to branch target from `EXEC` (no pipeline to squash) | **PASS** |
-| **Unconditional Jump (JAL, JALR)** | `1.00 - 2.00 cyc` | `1.00 - 2.00 cyc` | Target computed in `EXEC`; PC redirected | **PASS** |
-| **Load Throughput (0-wait SRAM)** | `1.00 cyc` | `1.00 cyc` | Synchronous single-cycle memory interface | **PASS** |
-| **Load-Use Data Hazard** | `1.00 - 2.00 cyc` | `1.00 - 2.00 cyc` | Extra `LOAD` state; no hazard (non-pipelined FSM) | **PASS** |
-| **Store Throughput** | `1.00 cyc` | `1.00 cyc` | Direct `dmem_we` write from `EXEC` (no store buffer) | **PASS** |
-| **CSR Read / Write Access** | `1.00 - 2.00 cyc` | `1.00 - 2.00 cyc` | `mist_fe_csr` access from `EXEC` | **PASS** |
-| **Hardware Multiplier** | `1.00 - 3.00 cyc (DSP backed)` | `1.00 - 3.00 cyc` | Single-cycle latched 64-bit product (`MUL` state in `mist_fe_muldiv`) | **PASS** |
-| **Hardware Divider / Remainder** | `32 - 64 cyc` | `32 - 64 cyc` | Iterative shift-subtract divider (32 steps plus sign-fixup cycle) | **PASS** |
-
-### Microarchitectural Disclosures & Pipeline Hazards
-
-- **Pipeline Forwarding & Hazards:** FP add/sub/mul/FMA/compare/convert are combinational and retire from `EXEC`; `FDIV.S`/`FSQRT.S` enter the multi-cycle `FDIV` state. There is no forwarding or decode stall (non-pipelined FSM); FMV moves between the x and f register files directly.
-
----
-
-## 6. Physical FPGA Implementation & Resource Characterization (Digilent Arty A7-100T)
-
-Synthesized and characterized with **AMD Vivado** targeting the **Digilent Arty A7-100T** FPGA (`xc7a100tcsg324-1`):
-
-| Resource Metric | Hardware Allocation | Utilization Details | Sign-Off Status |
+| Group | Passed | Group | Passed |
 | :--- | :---: | :--- | :---: |
-| **Slice LUTs** | **8,020** | 7,900 Logic, 120 Memory LUTs / LUTRAM | **PASS** |
-| **Flip-Flops (Registers)** | **1,410** | Dedicated sequential registers | **PASS** |
-| **DSP Slices (DSP48E1)** | **14** | Dedicated DSP hardware multiply/accumulate blocks | **PASS** |
-| **Block RAM (BRAM)** | **0** | Embedded Block RAM allocation | **PASS** |
-| **Total LUT Utilization** | **12.6%** | Percentage of available Artix-7 100T resources | **PASS** |
+| I | 39 / 39 | Zicsr | 6 / 6 |
+| M | 8 / 8 | Zicntr | 2 / 2 |
+| Zmmul | 4 / 4 | Zifencei | 1 / 1 |
+| Zaamo | 9 / 9 | Machine mode (Sm) | 30 / 30 |
+| Zalrsc | 2 / 2 | Exceptions | 7 / 7 |
+| F | 80 / 80 | Interrupts | 12 / 12 |
+| | | FP CSRs (ZicsrF) | 1 / 1 |
+
+The architectural choices given to the reference model are in `tests/act/mkconfig.py`. The core has no `time` CSR; the tests read the time through a trap handler. Log: `tests/results/certification_4775214.txt`.
 
 ---
 
-## 7. Deliberate Negative Controls & Defect Injection Sign-Off
+## riscv-tests
 
-Production qualification requires proving that test harnesses actively detect bugs and faults rather than giving trivial passes. The following negative controls are executed and verified:
+| Group | Passed |
+| :--- | :---: |
+| All tests of rv32ui, rv32um, rv32ua, rv32uf | all |
+| rv32mi | all but `pmpaddr` |
 
-- **Negative Control Verification:** Corrupted `rv32ui/add` test 2 produces tohost=5. FP invalid operation exception trapping verified.
+`rv32mi/pmpaddr` reads back `pmpaddr0` to find the PMP granularity. MIST-FE has no PMP, and its PMP CSRs raise an illegal-instruction exception.
 
 ---
 
-## 8. Official Industrial Baseline Sign-Off Reference
+## Directed tests
 
-All verification data recorded in this document is deterministically reproducible from git commit HEAD using the automated test harness:
+| Suite | What it checks |
+| :--- | :--- |
+| `build.sh sim` | Self-checking program: ALU, branches, memory, traps |
+| `build.sh cosim` | The same program, each of its 142 retired instructions against the Python ISA model |
+| `build.sh fptest` | FP instructions in the core with result and flags: arithmetic, fused, division, square root, subnormal results, compare, convert, classify, `FLW`/`FSW`, `misa` |
+| `build.sh roundtest` | Static and dynamic rounding modes, trap on a reserved mode |
+| `build.sh privtest` | `mstatus.FS`, CSR existence and access rights, CSR fields, misaligned atomics, reserved encodings, `minstret`, interrupt priority |
+| `build.sh rvfi` | RVFI trace: order numbers, PC chain, writes to `x0` |
+| `build.sh debug` | JTAG and debug module: halt, step, resume, registers, memory |
 
-```bash
-./run_tests.sh
-```
-Every figure above is produced by the regression scripts in this repository; failing or skipped tests are reported as such.
+---
+
+## Instruction timing
+
+Clock cycles with fetch, measured in simulation over 16 instructions each, memory without wait states:
+
+| Instruction | Cycles | Instruction | Cycles |
+| :--- | :---: | :--- | :---: |
+| ALU, branch, jump, CSR | 2 | `FADD`, `FMUL`, `FMADD`, compare, convert | 4 |
+| Load / misaligned | 3 / 4 | `FDIV.S`, `FSQRT.S` | 32 |
+| Store / misaligned | 2 / 3 | FP division by zero | 4 |
+| Multiply | 4 | `FMV.W.X` | 2 |
+| Divide, remainder | 36 | `FLW` / `FSW` | 3 / 2 |
+| AMO | 4 | | |
+
+`FDIV.S` and `FSQRT.S` take longer with subnormal operands or results.
+
+---
+
+## FPGA implementation
+
+Core alone, out of context, placed and routed with Vivado 2023.2 for `xc7a100tcsg324-1` at a 20 ns clock:
+
+| LUTs | Registers | DSP | BRAM | Worst slack |
+| :---: | :---: | :---: | :---: | :---: |
+| 5,753 | 1,443 | 14 | 0 | +0.525 ns (50 MHz met) |
+
+---
+
+## Benchmarks
+
+Measured on the Digilent Arty A7-100T at 50 MHz:
+
+| Benchmark | Parameters | Score |
+| :--- | :---: | :---: |
+| CoreMark 1.0 | 10 iterations | 1.4289 CoreMark/MHz |
+| Dhrystone 2.1 | 1,000 runs | 0.502 DMIPS/MHz |
