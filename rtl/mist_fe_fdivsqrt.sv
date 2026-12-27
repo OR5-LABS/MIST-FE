@@ -1,170 +1,103 @@
 // ============================================================================
-// mist_fe_fdivsqrt.sv — ITERATIVE (multi-cycle) single-precision FDIV.S / FSQRT.S.
+// mist_fe_fdivsqrt.sv - iterative single-precision FDIV.S and FSQRT.S.
 //
-// The combinational FDIV/FSQRT in mist_fe_fpu are bit-exact but synthesis-hostile
-// (a 51-bit combinational divide / 27-deep unrolled sqrt won't LUT-map or meet
-// timing). This unit computes the *same* results digit-serially with a
-// start/busy/done handshake, so it synthesizes cleanly. Special-case, exponent,
-// normalize and round logic is identical to the verified combinational reference;
-// only the divide/sqrt recurrence is time-multiplexed (one digit/cycle).
+// One result bit per cycle; division and square root share the remainder register and
+// the subtractor. Subnormal operands are normalised and subnormal results shifted into
+// place one bit per cycle, so only those take longer.
+// Flags {NV, DZ, OF, UF, NX}; results and flags as in mist_fe_fpu.sv.
 //
-//   div : FDIV.S  y = a / b     (~51 cycles)   sqrt: FSQRT.S y = sqrt(a) (~27)
-//   flags = {NV, DZ, OF, UF, NX}.
+// `start` is accepted when `busy` is 0; `done` is high for one cycle with y and flags.
 // ============================================================================
 `default_nettype none
 
-module mist_fe_fdivsqrt (
+module mist_fe_fdivsqrt
+  import mist_fe_fpu_pkg::*;
+(
   input  wire        clk,
   input  wire        rst,
-  input  wire        start,     // 1-cycle pulse (ignored while busy)
+  input  wire        start,
   input  wire        is_sqrt,   // 0 = a/b, 1 = sqrt(a)
   input  wire [2:0]  rm,        // rounding mode (latched at start)
   input  wire [31:0] a,
   input  wire [31:0] b,
-  output reg         busy,
-  output reg         done,      // 1-cycle pulse when y/flags valid
+  output wire        busy,
+  output reg         done,
   output reg  [31:0] y,
   output reg  [4:0]  flags
 );
-  localparam [31:0] QNAN = 32'h7FC0_0000;
-  localparam [30:0] FMAX30 = 31'h7F7F_FFFF;         // largest finite magnitude bits
-  localparam [2:0] RM_RTZ=3'b001, RM_RDN=3'b010, RM_RUP=3'b011, RM_RMM=3'b100;
-  localparam S_IDLE=3'd0, S_LOAD=3'd1, S_ITER=3'd2, S_FIN=3'd3, S_DONE=3'd4;
+  localparam logic [2:0] S_IDLE = 3'd0, S_LOAD = 3'd1, S_ITER = 3'd2, S_NORM = 3'd3, S_ROUND = 3'd4;
+  logic [2:0]  st;
+  logic        root, sa, sb;            // square root; operand signs
+  logic [2:0]  rrm;
+  logic [7:0]  xa, xb;                  // exponent fields as given
+  logic [23:0] ma, mb;                  // significands, normalised in S_LOAD
+  logic signed [10:0] ea, eb, e;        // biased exponents
+  logic [4:0]  cnt;
+  logic [27:0] rem;                     // partial remainder
+  logic [25:0] q, rad;                  // result bits; radicand bits still to use
+  logic        t;                       // nonzero bits below q
+  assign busy = (st != S_IDLE);
 
-  function automatic logic rnd_up(input logic [2:0] r, input logic sgn,
-                                  input logic g, input logic rest, input logic lsb);
-    case (r)
-      RM_RTZ:  rnd_up = 1'b0;
-      RM_RDN:  rnd_up = sgn & (g | rest);
-      RM_RUP:  rnd_up = ~sgn & (g | rest);
-      RM_RMM:  rnd_up = g;
-      default: rnd_up = g & (rest | lsb);
-    endcase
-  endfunction
-  function automatic logic ovf_inf(input logic [2:0] r, input logic sgn);
-    case (r)
-      RM_RTZ:  ovf_inf = 1'b0;
-      RM_RDN:  ovf_inf = sgn;
-      RM_RUP:  ovf_inf = ~sgn;
-      default: ovf_inf = 1'b1;
-    endcase
-  endfunction
+  // classes of the latched operands
+  wire a_zero = (xa == 0) && (ma == 0), b_zero = (xb == 0) && (mb == 0);
+  wire a_inf  = (&xa) && (ma[22:0] == 0), b_inf = (&xb) && (mb[22:0] == 0) && !root;
+  wire a_nan  = (&xa) && (ma[22:0] != 0), b_nan = (&xb) && (mb[22:0] != 0) && !root;
+  wire snan   = (a_nan & ~ma[22]) | (b_nan & ~mb[22]);
+  wire sgn    = ~root & (sa ^ sb);
+  wire bad    = root ? (sa & ~a_zero) : ((a_inf & b_inf) | (a_zero & b_zero));
 
-  reg [31:0] ra, rb; reg rsqrt; reg [2:0] rrm;
-  reg [2:0]  st;
-  reg [6:0]  cnt;
-
-  // unpack (of latched operands ra/rb)
-  wire        sa=ra[31], sb=rb[31];
-  wire [7:0]  ea=ra[30:23], eb=rb[30:23];
-  wire [22:0] ma=ra[22:0],  mb=rb[22:0];
-  wire a_zero=(ea==0)&&(ma==0), b_zero=(eb==0)&&(mb==0);
-  wire a_inf =(ea==255)&&(ma==0), b_inf=(eb==255)&&(mb==0);
-  wire a_nan =(ea==255)&&(ma!=0), b_nan=(eb==255)&&(mb!=0);
-  wire a_snan=a_nan&~ma[22], b_snan=b_nan&~mb[22];
-  wire [23:0] siga=(ea==0)?{1'b0,ma}:{1'b1,ma};
-  wire [23:0] sigb=(eb==0)?{1'b0,mb}:{1'b1,mb};
-  wire signed [9:0] expa=(ea==0)?10'sd1:$signed({2'b0,ea});
-  wire signed [9:0] expb=(eb==0)?10'sd1:$signed({2'b0,eb});
-  wire sgn=sa^sb;
-
-  // divide datapath
-  reg [50:0] ddreg; reg [24:0] drem; reg [27:0] quo;
-  // sqrt datapath
-  reg [53:0] xreg, srem; reg [26:0] root; reg signed [11:0] phalf;
-  // captured special-case
-  reg spec; reg [31:0] spec_y; reg [4:0] spec_fl;
-
-  // per-cycle divide step
-  wire [24:0] drem_sh=(drem<<1)|ddreg[50];
-  wire        dge=(drem_sh>={1'b0,sigb});
-  wire [24:0] drem_nxt=dge?(drem_sh-{1'b0,sigb}):drem_sh;
-  // per-cycle sqrt step (2 bits/iter from the top)
-  wire [53:0] srem_sh=(srem<<2)|((xreg>>(2*cnt))&54'd3);
-  wire [53:0] stest=(root<<2)|54'd1;
-  wire        sge=(srem_sh>=stest);
-  wire [53:0] srem_nxt=sge?(srem_sh-stest):srem_sh;
+  // one step: subtract 2b (division) or {root,01} (square root) if it fits
+  wire [28:0] sh    = root ? {rem[26:0], rad[25:24]} : {rem, 1'b0};
+  wire [29:0] trial = {1'b0, sh} - (root ? {2'b0, q, 2'b01} : {5'b0, mb, 1'b0});
+  wire [34:0] rnd   = fp_round(rrm, sgn, e[9:0], q, t);
 
   always_ff @(posedge clk) begin
-    if (rst) begin busy<=0; done<=0; st<=S_IDLE; end
-    else begin
-      done<=1'b0;
-      case (st)
-        S_IDLE: if (start) begin
-          ra<=a; rb<=b; rsqrt<=is_sqrt; rrm<=rm; busy<=1'b1; st<=S_LOAD;
+    done <= 1'b0;
+    if (rst) st <= S_IDLE;
+    else case (st)
+      S_IDLE: if (start) begin
+        root <= is_sqrt; rrm <= rm; sa <= a[31]; sb <= b[31]; xa <= a[30:23]; xb <= b[30:23];
+        ma <= {a[30:23] != 0, a[22:0]};  mb <= {b[30:23] != 0, b[22:0]};
+        ea <= {3'b0, a[30:24], a[23] | (a[30:23] == 0)};
+        eb <= {3'b0, b[30:24], b[23] | (b[30:23] == 0)};
+        st <= S_LOAD;
+      end
+      S_LOAD: begin
+        flags <= 5'b0; cnt <= 5'd25; q <= '0; t <= 1'b0;
+        rem   <= root ? 28'd0 : {4'b0, ma};
+        rad   <= ea[0] ? {1'b0, ma, 1'b0} : {ma, 2'b0};        // odd true exponent: twice the significand
+        e     <= root ? ((ea + 11'sd127) >>> 1) : (ea - eb + 11'sd127);
+        if (a_nan | b_nan | bad)      begin y <= FP_QNAN; flags <= {snan | (bad & ~a_nan & ~b_nan), 4'b0}; done <= 1'b1; st <= S_IDLE; end
+        else if (root & a_zero)       begin y <= {sa, 31'b0}; done <= 1'b1; st <= S_IDLE; end
+        else if (a_inf | (b_zero & ~root)) begin
+          y <= {sgn, 31'h7F80_0000}; flags <= {1'b0, ~a_inf, 3'b0}; done <= 1'b1; st <= S_IDLE;
         end
-        // ------- operands valid: detect special cases, init datapath --------
-        S_LOAD: begin
-          spec<=1'b0; spec_fl<=5'b0;
-          if (rsqrt) begin : sq_load
-            reg signed [11:0] E; reg [24:0] X0; reg signed [11:0] p;
-            if (a_nan)       begin spec<=1; spec_y<=QNAN; spec_fl[4]<=a_snan; end
-            else if (a_zero) begin spec<=1; spec_y<=ra; end
-            else if (sa)     begin spec<=1; spec_y<=QNAN; spec_fl[4]<=1'b1; end
-            else if (a_inf)  begin spec<=1; spec_y<={1'b0,8'hFF,23'b0}; end
-            else begin
-              E=$signed({2'b0,ea})-12'sd127;
-              if (ea[0]^1'b1) begin X0={siga,1'b0}; p=E-12'sd24; end
-              else            begin X0={1'b0,siga}; p=E-12'sd23; end
-              phalf<=p>>>1; xreg<={X0,29'b0}; srem<=54'd0; root<=27'd0; cnt<=7'd26;
-            end
-          end else begin : dv_load
-            if (a_nan|b_nan)      begin spec<=1; spec_y<=QNAN; spec_fl[4]<=a_snan|b_snan; end
-            else if (a_inf&b_inf) begin spec<=1; spec_y<=QNAN; spec_fl[4]<=1'b1; end
-            else if (b_zero) begin spec<=1;
-              if (a_zero)     begin spec_y<=QNAN; spec_fl[4]<=1'b1; end
-              else if (a_inf) spec_y<={sgn,8'hFF,23'b0};
-              else begin spec_y<={sgn,8'hFF,23'b0}; spec_fl[1]<=1'b1; end
-            end
-            else if (a_inf)  begin spec<=1; spec_y<={sgn,8'hFF,23'b0}; end
-            else if (b_inf)  begin spec<=1; spec_y<={sgn,31'b0}; end
-            else if (a_zero) begin spec<=1; spec_y<={sgn,31'b0}; end
-            else begin ddreg<={siga,27'b0}; drem<=25'd0; quo<=28'd0; cnt<=7'd50; end
-          end
-          st<=S_ITER;
+        else if (a_zero | b_inf)      begin y <= {sgn, 31'b0}; done <= 1'b1; st <= S_IDLE; end
+        else if (~ma[23] | (~mb[23] & ~root)) begin             // a subnormal operand
+          if (~ma[23])         begin ma <= ma << 1; ea <= ea - 11'sd1; end
+          if (~mb[23] & ~root) begin mb <= mb << 1; eb <= eb - 11'sd1; end
         end
-        // ------- one digit per cycle ---------------------------------------
-        S_ITER: begin
-          if (spec) st<=S_FIN;
-          else if (rsqrt) begin
-            srem<=srem_nxt; root<=(root<<1)|(sge?27'd1:27'd0);
-            if (cnt==0) st<=S_FIN; else cnt<=cnt-1'b1;
-          end else begin
-            drem<=drem_nxt; quo<={quo[26:0],dge}; ddreg<={ddreg[49:0],1'b0};
-            if (cnt==0) st<=S_FIN; else cnt<=cnt-1'b1;
-          end
-        end
-        // ------- normalize + round (identical to combinational reference) ---
-        S_FIN: begin : fin
-          reg signed [11:0] e0,e,eu,er; reg [23:0] sig24; reg [24:0] sig_r;
-          reg [23:0] qs; reg [24:0] qs_r; reg g,r,s,ru;
-          e0=0;e=0;eu=0;er=0;sig24=0;sig_r=0;qs=0;qs_r=0;g=0;r=0;s=0;ru=0;
-          if (spec) begin y<=spec_y; flags<=spec_fl; end
-          else if (rsqrt) begin
-            if (root[26]) begin qs=root[26:3]; g=root[2]; r=root[1]; s=root[0]|(srem!=0); eu=phalf+12'sd12; end
-            else          begin qs=root[25:2]; g=root[1]; r=root[0]; s=(srem!=0);          eu=phalf+12'sd11; end
-            ru=rnd_up(rrm,1'b0,g,r|s,qs[0]); qs_r={1'b0,qs}+(ru?25'd1:25'd0);
-            if (qs_r[24]) begin eu=eu+12'sd1; qs_r=qs_r>>1; end
-            er=eu+12'sd127;
-            if      (er>=12'sd255) begin y<=ovf_inf(rrm,1'b0)?{1'b0,8'hFF,23'b0}:{1'b0,FMAX30}; flags<=5'b00101; end
-            else if (er<=12'sd0)   begin y<=32'b0;              flags<=5'b00011; end
-            else begin y<={1'b0,er[7:0],qs_r[22:0]}; flags<={4'b0,(g|r|s)}; end
-          end else begin
-            e0=expa-expb+12'sd127;
-            if (quo[27]) begin sig24=quo[27:4]; g=quo[3]; r=quo[2]; s=(|quo[1:0])|(drem!=0); e=e0; end
-            else         begin sig24=quo[26:3]; g=quo[2]; r=quo[1]; s=(quo[0])   |(drem!=0); e=e0-12'sd1; end
-            ru=rnd_up(rrm,sgn,g,r|s,sig24[0]); sig_r={1'b0,sig24}+(ru?25'd1:25'd0);
-            if (sig_r[24]) begin e=e+12'sd1; sig_r=sig_r>>1; end
-            if      (e>=12'sd255) begin y<=ovf_inf(rrm,sgn)?{sgn,8'hFF,23'b0}:{sgn,FMAX30}; flags<=5'b00101; end
-            else if (e<=12'sd0)   begin y<={sgn,31'b0};       flags<=5'b00011; end
-            else begin y<={sgn,e[7:0],sig_r[22:0]}; flags<={4'b0,(g|r|s)}; end
-          end
-          st<=S_DONE;
-        end
-        S_DONE: begin done<=1'b1; busy<=1'b0; st<=S_IDLE; end
-        default: st<=S_IDLE;
-      endcase
-    end
+        else st <= S_ITER;
+      end
+      S_ITER: begin
+        rem <= trial[29] ? sh[27:0] : trial[27:0];
+        q   <= {q[24:0], ~trial[29]};
+        rad <= rad << 2;
+        cnt <= cnt - 5'd1;
+        if (cnt == 5'd0) st <= S_NORM;
+      end
+      // take the remainder as sticky and normalise a quotient below 1
+      S_NORM: begin
+        t <= (rem != 0);
+        if (~q[25]) begin q <= q << 1; e <= e - 11'sd1; end
+        st <= S_ROUND;
+      end
+      S_ROUND:                                                  // first shift down to the subnormal range
+        if (e < 11'sd1 && q != 0) begin q <= q >> 1; t <= t | q[0]; e <= e + 11'sd1; end
+        else if (e < 11'sd1)      e <= 11'sd1;
+        else begin y <= rnd[31:0]; flags <= {2'b0, rnd[34:32]}; done <= 1'b1; st <= S_IDLE; end
+      default: st <= S_IDLE;
+    endcase
   end
 endmodule
 

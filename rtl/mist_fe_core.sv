@@ -344,7 +344,7 @@ module mist_fe_core
   wire [XLEN-1:0] fpu_a = d_fp_use_xrs1 ? rdata1 : frdata1;
   wire [XLEN-1:0] fpu_y;
   wire [4:0]      fpu_flags;
-  mist_fe_fpu #(.DIVSQRT(0)) u_fpu (   // FDIV/FSQRT handled by the iterative unit
+  mist_fe_fpu u_fpu (                   // FDIV/FSQRT handled by the iterative unit
     .op(fpu_op_e'(d_fp_op)), .rm(eff_rm), .a(fpu_a), .b(frdata2), .c(frdata3), .y(fpu_y), .flags(fpu_flags)
   );
 
