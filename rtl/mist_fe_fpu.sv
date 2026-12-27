@@ -126,10 +126,9 @@ module mist_fe_fpu
   wire [50:0] hi    = p_top ? px : dx;
   wire [50:0] lo  = p_top ? dx : px;
   wire        far    = (gap > 11'd50);
-  wire [50:0] sh     = lo >> gap[5:0];
-  wire [50:0] back   = sh << gap[5:0];
-  wire [50:0] sml    = far ? 51'b0 : sh;
-  wire        st     = far ? (|lo) : (back != lo);               // bits shifted out
+  wire [101:0] shd   = {lo, 51'b0} >> gap[5:0];
+  wire [50:0] sml    = far ? 51'b0 : shd[101:51];
+  wire        st     = far ? (|lo) : (|shd[50:0]);                      // bits shifted out
 
   // ---- addition --------------------------------------------------------------------
   wire          sub  = sp ^ ud.sgn;
@@ -140,8 +139,7 @@ module mist_fe_fpu
   wire [F-1:0]  mag  = neg ? ~s0[F-1:0] : s1[F-1:0];
   wire          s_big = p_top ? sp : ud.sgn;
   wire          s_sml = p_top ? ud.sgn : sp;
-  wire          zero = (mag == '0) & ~st;
-  wire          s_add = (zero & sub) ? (rm == 3'd2) : neg ? s_sml : s_big;
+  wire          s_add = neg ? s_sml : s_big;
 
   // ---- integer to float enters here --------------------------------------------------
   wire          i_sgn = (op == FCVT_SW) & a[31];
@@ -149,16 +147,20 @@ module mist_fe_fpu
   // second rank: the sum or integer, its exponent and sign, and NaN and infinity results
   logic [F-1:0] r;
   logic [10:0]  t;
-  logic         sr, str, rz, spec_q, nv_q;
+  logic         sr, str, sub_q, spec_q, nv_q;
   logic [31:0]  spec_y_q;
   always_ff @(posedge clk) begin
     r   <= is_i2f ? {i_mag, {(F-32){1'b0}}} : mag;
     t   <= is_i2f ? 11'd158 : t_add;                                   // 127 + 31
     sr  <= is_i2f ? i_sgn : s_add;
     str <= ~is_i2f & st;
-    rz  <= is_i2f ? (a == 32'd0) : zero;
+    sub_q  <= ~is_i2f & sub;
     spec_q <= special & ~is_i2f;  spec_y_q <= special_y;  nv_q <= nv;
   end
+
+  // an exact zero: +0, or -0 when rounding down; a sum of equal signs keeps the sign
+  wire          rz  = (r == '0) & ~str;
+  wire          rzs = sub_q ? (rm == 3'd2) : sr;
 
   // ---- normalisation, not below the subnormal exponent -----------------------------------
   logic [5:0]   lz;
@@ -204,7 +206,7 @@ module mist_fe_fpu
     case (op)
       FADD, FSUB, FMUL, FMADD, FMSUB, FNMADD, FNMSUB, FCVT_SW, FCVT_SWU:
         if (spec_q)  begin y = spec_y_q; flags[4] = nv_q; end
-        else if (rz) y = {sr, 31'b0};
+        else if (rz) y = {rzs, 31'b0};
         else         begin y = rnd[31:0]; flags[2:0] = rnd[34:32]; end
       FMIN, FMAX: begin
         y = (ua.nan & ub.nan) ? FP_QNAN : ua.nan ? b : ub.nan ? a : (a_lt_b ^ (op == FMAX)) ? a : b;
