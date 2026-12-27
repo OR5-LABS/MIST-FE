@@ -2,13 +2,15 @@
 # ============================================================================
 # build.sh — build & run MIST-FE (multi-cycle RV32IMF) under Verilator.
 #
-#   ./build.sh [all|sim|cosim|fptest|roundtest|rvfi|debug|clean]
+#   ./build.sh [all|sim|cosim|fptest|roundtest|privtest|fpu|rvfi|debug|clean]
 #
-#   all / default   directed FP tests (fp_test + dynamic rounding) [baseline]
+#   all / default   the directed tests: fptest, roundtest, privtest
 #   sim             compile core + SoC and run self-checking smoke test
 #   cosim           run smoke, then co-simulate against golden RV32IM model
 #   fptest          directed floating-point arithmetic test
 #   roundtest       directed dynamic-rounding & FCSR illegal-rm trap test
+#   privtest        directed test of mstatus.FS, CSR access, atomics alignment, flags of moves
+#   fpu             floating-point units against stored TestFloat vectors (tests/fpu/run.sh)
 #   rvfi            build the RVFI (riscv-formal interface) self-check
 #   debug           build the JTAG / Debug-Module self-check
 #   clean           remove simulation and build artifacts
@@ -100,6 +102,11 @@ check_verdict() {
   fi
 }
 
+# ---- FPU against Berkeley TestFloat vectors ---------------------------------
+if [[ "$ACTION" == "fpu" ]]; then
+  exec bash tests/fpu/run.sh
+fi
+
 # ---- RVFI Formal Interface Check -------------------------------------------
 if [[ "$ACTION" == "rvfi" ]]; then
   echo "Compiling MIST-FE RVFI testbench..."
@@ -161,6 +168,16 @@ if [[ "$ACTION" == "roundtest" || "$ACTION" == "all" ]]; then
   "$PYTHON" sw/bin2hex.py build/fp_round_test.bin build/fp_round_test.hex
   echo "Running dynamic-rounding test on MIST-FE..."
   run_sim roundtest sim/tb_mist_fe +IMEM=build/fp_round_test.hex
+fi
+
+if [[ "$ACTION" == "privtest" || "$ACTION" == "all" ]]; then
+  echo "Assembling sw/priv_test.S (rv32imaf)..."
+  "$GCC" -march=rv32imaf_zicsr -mabi=ilp32 -nostdlib -nostartfiles -ffreestanding \
+         -Wl,-Ttext=0 sw/priv_test.S -o build/priv_test.elf
+  "$OBJCOPY" -O binary -j .text build/priv_test.elf build/priv_test.bin
+  "$PYTHON" sw/bin2hex.py build/priv_test.bin build/priv_test.hex
+  echo "Running directed privileged test on MIST-FE..."
+  run_sim privtest sim/tb_mist_fe +IMEM=build/priv_test.hex
 fi
 
 exit $status

@@ -179,7 +179,8 @@ module mist_fe_core
     d_is_md=0; d_is_csr=0; d_is_ecall=0; d_is_ebreak=0; d_is_mret=0;
     d_illegal=0; d_uses_rs2=0; id_imm=imm_i;
     d_is_fp=0; d_is_flw=0; d_is_fsw=0; d_fp_wb_f=0; d_fp_wb_x=0;
-    d_fp_use_xrs1=0; d_fp_rawmv=0; d_fp_op=5'd0; d_is_fds=0; d_fds_sqrt=0;
+    d_fp_use_xrs1=0; d_fp_rawmv=0; d_fp_op=FSGNJ;                // moves: an operation without flags
+    d_is_fds=0; d_fds_sqrt=0;
     d_fp_has_rm=0;
     unique case (opcode)
       OP_LUI:   begin d_alu_op=ALU_PASS_B; id_imm=imm_u; d_reg_we=1; end
@@ -256,12 +257,12 @@ module mist_fe_core
             endcase end
           7'b1110000: begin d_fp_wb_x=1; d_reg_we=1;   // FMV.X.W / FCLASS.S
             unique case (funct3)
-              3'b000:begin d_fp_rawmv=1; end            // FMV.X.W: x = frs1 bits
-              3'b001:begin d_fp_op=FCLASS; end          // FCLASS.S
+              3'b000:begin d_fp_rawmv=1; if (rs2!=5'd0) d_illegal=1; end            // FMV.X.W: x = frs1 bits
+              3'b001:begin d_fp_op=FCLASS; if (rs2!=5'd0) d_illegal=1; end          // FCLASS.S
               default:d_illegal=1;
             endcase end
           7'b1111000: begin d_fp_wb_f=1; d_fp_use_xrs1=1; d_fp_rawmv=1;
-                            if (funct3!=3'b000) d_illegal=1; end  // FMV.W.X: f = xrs1 bits
+                            if (funct3!=3'b000 || rs2!=5'd0) d_illegal=1; end  // FMV.W.X: f = xrs1 bits
           7'b1010000: begin d_fp_wb_x=1; d_reg_we=1;   // FEQ/FLT/FLE.S
             unique case (funct3)
               3'b010:d_fp_op=FEQ; 3'b001:d_fp_op=FLT; 3'b000:d_fp_op=FLE;
@@ -300,18 +301,21 @@ module mist_fe_core
             3'b101:d_alu_op=alu_op_e'((funct7==7'b0100000)?ALU_SRA:ALU_SRL);
             3'b110:d_alu_op=ALU_OR; 3'b111:d_alu_op=ALU_AND; default:d_illegal=1;
           endcase
-          if (funct7!=7'b0000000 && funct7!=7'b0100000) d_illegal=1;
+          if (funct7!=7'b0000000 && !(funct7==7'b0100000 && (funct3==3'b000 || funct3==3'b101))) d_illegal=1;
         end
       end
       OP_SYSTEM: begin
         if (funct3==3'b000) begin
           unique case (sys_imm12)
             12'h000:d_is_ecall=1; 12'h001:d_is_ebreak=1; 12'h302:d_is_mret=1;
+            12'h105:;                                    // WFI: completes at once
             default:d_illegal=1;
           endcase
-        end else begin d_is_csr=1; d_reg_we=1; d_wb_sel=WB_CSR; end
+          if (rs1!=5'd0 || rd!=5'd0) begin d_illegal=1; d_is_ecall=0; d_is_ebreak=0; d_is_mret=0; end
+        end else if (funct3==3'b100) d_illegal=1;
+        else begin d_is_csr=1; d_reg_we=1; d_wb_sel=WB_CSR; end
       end
-      OP_FENCE: ; // nop
+      OP_FENCE: if (funct3[2:1]!=2'b00) d_illegal=1;      // FENCE and FENCE.I need no action here
       default: d_illegal=1;
     endcase
   end
@@ -364,6 +368,7 @@ module mist_fe_core
   wire             csr_imm_mode = funct3[2];
   wire  [XLEN-1:0] csr_src = csr_imm_mode ? {27'b0, rs1} : rdata1;
   logic [XLEN-1:0] csr_rdata;        // from mist_fe_csr
+  logic            csr_exists, fs_off;
   logic [XLEN-1:0] csr_rdata_eff;    // muxes fcsr regs over mist_fe_csr
   logic [XLEN-1:0] csr_wval;
 
@@ -444,7 +449,14 @@ module mist_fe_core
   wire [31:0]      amo_wdata  = is_sc ? rdata2 : amo_res;
 
   // a valid AMO is flagged illegal by the base decoder (unknown opcode) — undo it
-  wire illegal_i = (d_illegal && !amo_valid) | fp_rm_illegal;
+  // CSR access: the CSR must exist, and one with address bits 11:10 = 11 is read-only.
+  // With mstatus.FS = Off, FP instructions and accesses to fcsr are illegal.
+  wire csr_illegal = d_is_csr && (!(csr_exists || is_fcsr_addr) || (csr_do_write && (&sys_imm12[11:10])) ||
+                                  (is_fcsr_addr && fs_off));
+  wire illegal_i = (d_illegal && !amo_valid) | fp_rm_illegal | csr_illegal |
+                   ((d_is_fp | d_is_flw | d_is_fsw) & fs_off);
+  // LR, SC and AMO need a word-aligned address
+  wire amo_mis = amo_valid && (rdata1[1:0] != 2'b00);
   // IALIGN = 32 (no C extension): a jump/branch to a target whose bit 1 is set
   // raises instruction-address-misaligned on the control-transfer instruction
   // itself, before rd is written (JALR already masks bit 0).
@@ -452,8 +464,9 @@ module mist_fe_core
   wire [XLEN-1:0] cf_target = d_is_jalr ? jalr_t : (pc + id_imm);
   wire            cf_taken  = d_is_jal | d_is_jalr | (d_is_branch & br_taken);
   wire            misfetch  = cf_taken & cf_target[1];
-  wire ex_trap = (state==S_EXEC) && (illegal_i | misfetch | d_is_ecall | (d_is_ebreak & ~dcsr_ebreakm));
+  wire ex_trap = (state==S_EXEC) && (illegal_i | amo_mis | misfetch | d_is_ecall | (d_is_ebreak & ~dcsr_ebreakm));
   wire [3:0] ex_cause = illegal_i ? CAUSE_ILLEGAL :
+                        amo_mis   ? (is_lr ? 4'd4 : 4'd6) :
                         misfetch  ? CAUSE_MISFETCH :
                         d_is_ecall ? CAUSE_ECALL_M : CAUSE_BREAKPOINT;
   logic [XLEN-1:0] mtvec_w, mepc_w;
@@ -463,6 +476,7 @@ module mist_fe_core
 
   wire commit = (state==S_EXEC && !d_mem_re && !d_is_md && !d_mem_we && !d_is_fds
                               && !amo_mem_ex) ||         // (SC-fail commits here, rd=1)
+                ex_trap ||                               // a trap ends any instruction in EXEC
                 (state==S_EXEC && d_mem_we && !mis) ||   // aligned store commits in EXEC
                 (state==S_LOAD && !mis) ||               // aligned load commits in LOAD
                 (state==S_LOAD2) ||
@@ -474,9 +488,10 @@ module mist_fe_core
 
   wire take_irq = commit && irq_req && !ex_trap && !d_is_mret && !d_is_csr;
 
-  mist_fe_csr #(.MISA_VAL((32'b01<<30)|(1<<8)|(1<<12)|(1<<5)|(1<<0))) u_csr (  // RV32IMAF
+  mist_fe_csr #(.FPU(1'b1), .MISA_VAL((32'b01<<30)|(1<<8)|(1<<12)|(1<<5)|(1<<0))) u_csr (  // RV32IMAF
     .clk(clk), .rst(rst),
-    .csr_addr(csr_addr_eff), .csr_rdata(csr_rdata),
+    .csr_addr(csr_addr_eff), .csr_rdata(csr_rdata), .csr_exists(csr_exists),
+    .fs_dirty(fs_dirty), .fs_off(fs_off),
     .csr_we(dbg_mode ? dbg_csr_we
                      : (commit && csr_do_write && !ex_trap && !is_fcsr_addr)),
     .csr_wdata(dbg_mode ? dbg_ar_wdata : csr_wval),
@@ -484,13 +499,17 @@ module mist_fe_core
     .trap_cause(ex_trap ? ex_cause : irq_cause),
     .trap_interrupt(take_irq),
     .trap_epc(ex_trap ? pc : seq_next),
-    .trap_tval(illegal_i ? instr : misfetch ? cf_target : 32'b0),
+    .trap_tval(illegal_i ? instr : amo_mis ? rdata1 : misfetch ? cf_target : 32'b0),
     .irq_timer(irq_timer), .irq_soft(irq_soft), .irq_ext(irq_ext),
-    .mret(commit && d_is_mret), .retire(commit),
+    .mret(commit && d_is_mret), .retire(commit && !ex_trap),
     .mtvec_o(mtvec_w), .mepc_o(mepc_w),
     .irq_req(irq_req), .irq_cause(irq_cause)
   );
 
+  // the f registers or fcsr change: mstatus.FS becomes Dirty
+  wire [4:0] fp_flags = (state==S_FDIV) ? fds_flags : fpu_flags;
+  wire fs_dirty = commit && !ex_trap && (ff_we || (csr_do_write && is_fcsr_addr) ||
+                                         (d_is_fp && (|(fp_flags & ~fflags))));
   // FCSR update: a debug write wins, then an explicit csrw, else FP ops accrue.
   wire dbg_fcsr_we = dbg_do && dbg_ar_write && dbg_ar_csr;
   always_ff @(posedge clk) begin
@@ -500,13 +519,13 @@ module mist_fe_core
     else if (dbg_fcsr_we && dbg_ar_regno==12'h003) begin
       fflags <= dbg_ar_wdata[4:0]; frm <= dbg_ar_wdata[7:5];
     end
-    else if (commit && csr_do_write && sys_imm12==12'h001) fflags <= csr_wval[4:0];
-    else if (commit && csr_do_write && sys_imm12==12'h002) frm    <= csr_wval[2:0];
-    else if (commit && csr_do_write && sys_imm12==12'h003) begin
+    else if (commit && csr_do_write && !ex_trap && sys_imm12==12'h001) fflags <= csr_wval[4:0];
+    else if (commit && csr_do_write && !ex_trap && sys_imm12==12'h002) frm    <= csr_wval[2:0];
+    else if (commit && csr_do_write && !ex_trap && sys_imm12==12'h003) begin
       fflags <= csr_wval[4:0]; frm <= csr_wval[7:5];
     end
     else if (commit && d_is_fp && !ex_trap)
-      fflags <= fflags | ((state==S_FDIV) ? fds_flags : fpu_flags);
+      fflags <= fflags | fp_flags;
   end
 
   // ---- memory ports (unified shift path; misaligned = two beats) -----------

@@ -16,6 +16,7 @@ module mist_fe_csr
   parameter logic [XLEN-1:0] MISA_VAL =
       (32'b01 << 30) | (1 << 8) /*I*/ | (1 << 12) /*M*/,
   // Security options (default OFF -> M-mode-only cores are byte-identical):
+  parameter bit FPU         = 1'b0,   // mstatus.FS (and SD) exist
   parameter bit U_MODE      = 1'b0,   // add User privilege mode + misa[U]
   parameter int PMP_REGIONS = 0       // number of PMP regions (0 = no PMP)
 )(
@@ -25,6 +26,7 @@ module mist_fe_csr
   // CSR instruction read/write (EX stage)
   input  logic [11:0]       csr_addr,
   output logic [XLEN-1:0]   csr_rdata,
+  output logic              csr_exists,  // csr_addr is a CSR of this file
   input  logic              csr_we,
   input  logic [XLEN-1:0]   csr_wdata,
 
@@ -36,6 +38,10 @@ module mist_fe_csr
   output logic [127:0]      pmpcfg_o,    // 16 pmpNcfg bytes
   output logic [511:0]      pmpaddr_o,   // 16 pmpaddrN words
 
+  // ---- floating-point state (FPU = 1) ---------------------------------------
+  input  logic              fs_dirty,    // an instruction changed f registers or fcsr
+  output logic              fs_off,      // mstatus.FS = Off: FP instructions are illegal
+
   // Trap interface (EX stage)
   input  logic              trap_set,
   input  logic [3:0]        trap_cause,
@@ -43,7 +49,7 @@ module mist_fe_csr
   input  logic [XLEN-1:0]   trap_epc,
   input  logic [XLEN-1:0]   trap_tval,
   input  logic              mret,
-  input  logic              retire,     // an instruction committed this cycle
+  input  logic              retire,     // an instruction retired this cycle (not one that trapped)
 
   // ---- Zihpm event strobes (assert in the cycle the event occurs) ----------
   // A programmable counter counts when its mhpmeventN selector matches an event
@@ -95,6 +101,7 @@ module mist_fe_csr
   localparam int MPIE_BIT = 7;
   // MPP = bits [12:11]; MPRV = bit 17
 
+  assign fs_off  = FPU && (mstatus[14:13] == 2'b00);
   assign mtvec_o = mtvec;
   assign mepc_o  = mepc;
 
@@ -114,6 +121,10 @@ module mist_fe_csr
   // mstatus.MPP is WARL: the only legal values are the implemented privileges,
   // i.e. M (and U when U_MODE). An illegal write leaves M.
   wire [1:0] wr_mpp = (U_MODE && csr_wdata[12:11] == 2'b00) ? 2'b00 : 2'b11;
+  // the fields of mstatus that exist here; every other bit reads as zero
+  wire [31:0] wr_mstatus = {10'b0, U_MODE & csr_wdata[21], 3'b0, U_MODE & csr_wdata[17], 2'b0,
+                            {2{FPU}} & csr_wdata[14:13], wr_mpp, 3'b0, csr_wdata[MPIE_BIT], 3'b0,
+                            csr_wdata[MIE_BIT], 3'b0};
   // mcycle / minstret are writable; the write wins over this cycle's increment.
   wire csr_cnt_we  = csr_we && !trap_set && !mret;
   wire wr_mcycle   = csr_cnt_we && (csr_addr == CSR_MCYCLE   || csr_addr == CSR_MCYCLEH);
@@ -145,10 +156,26 @@ module mist_fe_csr
   // mip is read-only here, driven by the pending lines (MEIP/MTIP/MSIP).
   wire [31:0] mip = (irq_ext   << 11) | (irq_timer << 7) | (irq_soft << 3);
   wire        glob_ie = mstatus[MIE_BIT];
-  // priority: external > timer > software
+  // priority: external > software > timer
   assign irq_req   = glob_ie & ( (mip[11] & mie[11]) | (mip[7] & mie[7]) | (mip[3] & mie[3]) );
   assign irq_cause = (mip[11] & mie[11]) ? 4'd11 :
-                     (mip[7]  & mie[7])  ? 4'd7  : 4'd3;
+                     (mip[3]  & mie[3])  ? 4'd3  : 4'd7;
+
+  // ---- which CSRs exist ------------------------------------------------------
+  // mstatush, mcountinhibit, mconfigptr and the counters without hardware read as zero.
+  // cycle and instret are read-only copies of mcycle and minstret.
+  always_comb begin
+    casez (csr_addr)
+      CSR_MSTATUS, 12'h310, CSR_MISA, CSR_MIE, CSR_MTVEC, 12'h320, CSR_MSCRATCH, CSR_MEPC,
+      CSR_MCAUSE, CSR_MTVAL, CSR_MIP, CSR_MCYCLE, CSR_MCYCLEH, CSR_MINSTRET, CSR_MINSTRETH,
+      12'hC00, 12'hC02, 12'hC80, 12'hC82,
+      12'h7A0, 12'h7A1, 12'h7A2,                                    // tselect, tdata1, tdata2: no trigger
+      CSR_MVENDORID, CSR_MARCHID, 12'hF13, CSR_MHARTID, 12'hF15: csr_exists = 1'b1;
+      12'h32?, 12'h33?, 12'hB0?, 12'hB1?, 12'hB8?, 12'hB9?:         // mhpmevent, mhpmcounter(h) 3..31
+                csr_exists = (csr_addr[4:0] >= 5'd3);
+      default:  csr_exists = (PMP_REGIONS > 0) && (is_pmpaddr || is_pmpcfg || csr_addr == 12'h747);
+    endcase
+  end
 
   // ---- read ----------------------------------------------------------------
   always_comb begin
@@ -159,7 +186,7 @@ module mist_fe_csr
     else if (PMP_REGIONS > 0 && csr_addr == 12'h747)   // mseccfg
       csr_rdata = {29'b0, mseccfg};
     else unique case (csr_addr)
-      CSR_MSTATUS  : csr_rdata = mstatus;
+      CSR_MSTATUS  : csr_rdata = {FPU && (&mstatus[14:13]), mstatus[30:0]};   // SD: state is dirty
       CSR_MISA     : csr_rdata = misa_eff;
       CSR_MIE      : csr_rdata = mie;
       CSR_MTVEC    : csr_rdata = mtvec;
@@ -168,10 +195,10 @@ module mist_fe_csr
       CSR_MCAUSE   : csr_rdata = mcause;
       CSR_MTVAL    : csr_rdata = mtval;
       CSR_MIP      : csr_rdata = mip;
-      CSR_MCYCLE   : csr_rdata = mcycle_lo;
-      CSR_MCYCLEH  : csr_rdata = mcycle_hi;
-      CSR_MINSTRET : csr_rdata = minstret_lo;
-      CSR_MINSTRETH: csr_rdata = minstret_hi;
+      CSR_MCYCLE, 12'hC00   : csr_rdata = mcycle_lo;
+      CSR_MCYCLEH, 12'hC80  : csr_rdata = mcycle_hi;
+      CSR_MINSTRET, 12'hC02 : csr_rdata = minstret_lo;
+      CSR_MINSTRETH, 12'hC82: csr_rdata = minstret_hi;
       CSR_MHPMCOUNTER3 : csr_rdata = mhpmcounter[3][31:0];
       CSR_MHPMCOUNTER4 : csr_rdata = mhpmcounter[4][31:0];
       CSR_MHPMCOUNTER5 : csr_rdata = mhpmcounter[5][31:0];
@@ -194,7 +221,7 @@ module mist_fe_csr
   // ---- write / trap / counters --------------------------------------------
   always_ff @(posedge clk) begin
     if (rst) begin
-      mstatus  <= '0;
+      mstatus  <= {17'b0, 1'b0, FPU, 2'b11, 11'b0};     // MPP = M, FS = Initial
       mtvec    <= '0;
       mepc     <= '0;
       mcause   <= '0;
@@ -220,6 +247,8 @@ module mist_fe_csr
       for (jb = 3; jb <= 6; jb = jb + 1)
         if (ev_occurs(mhpmevent[jb]))
           mhpmcounter[jb] <= mhpmcounter[jb] + 1'b1;
+
+      if (FPU && fs_dirty) mstatus[14:13] <= 2'b11;
 
       if (trap_set) begin
         // Enter trap: save context+priv, disable interrupts, vector to mtvec.
@@ -255,11 +284,11 @@ module mist_fe_csr
           mseccfg[2] <= csr_wdata[2];                // RLB
         end
         else unique case (csr_addr)
-          CSR_MSTATUS  : mstatus  <= {csr_wdata[31:13], wr_mpp, csr_wdata[10:0]};
-          CSR_MIE      : mie      <= csr_wdata;
-          CSR_MTVEC    : mtvec    <= csr_wdata;
+          CSR_MSTATUS  : mstatus  <= wr_mstatus;
+          CSR_MIE      : mie      <= csr_wdata & 32'h0000_0888;            // MEIE, MTIE, MSIE
+          CSR_MTVEC    : mtvec    <= {csr_wdata[31:2], 2'b00};              // direct mode only
           CSR_MSCRATCH : mscratch <= csr_wdata;
-          CSR_MEPC     : mepc     <= csr_wdata;
+          CSR_MEPC     : mepc     <= {csr_wdata[31:2], 2'b00};              // IALIGN = 32
           CSR_MCAUSE   : mcause   <= csr_wdata;
           CSR_MTVAL    : mtval    <= csr_wdata;
           // performance counters (the increment above is suppressed on a write)
