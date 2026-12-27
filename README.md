@@ -12,7 +12,7 @@
 
 </div>
 
-A compact **RV32IMF** floating-point core written in SystemVerilog. Built around a deterministic multi-cycle state machine with zero pipeline or hazard overhead, it integrates an **IEEE-754 single-precision FPU** for hardware-accelerated floating-point arithmetic in embedded control planes, edge DSP, robotics, and resource-constrained FPGA soft-cores.
+A compact **RV32IMF** core with a single-precision FPU, for embedded control, edge DSP, robotics and resource-constrained FPGA soft-cores.
 
 ![diagram](diagram.svg)
 
@@ -35,20 +35,16 @@ A compact **RV32IMF** floating-point core written in SystemVerilog. Built around
 
 ## Features
 
-- **Predictable, Zero-Hazard Execution:** Single instruction walks a short FSM (`FETCH` → `EXEC` → `{LOAD | MD | FDIV | LOAD2 | STORE2}` → `FETCH`) with zero pipeline hazards and no forwarding complexity
-- **Hardware Single-Precision FPU:** `FADD.S`, `FSUB.S`, `FMUL.S`, the four fused multiply-adds, `FMIN/FMAX`, sign-injection, compares, `FCLASS.S`, and `FCVT` conversions retire from `EXEC` in a single cycle
-- **Iterative Division & Square Root:** Dedicated multi-cycle `mist_fe_fdivsqrt` unit handles `FDIV.S` and `FSQRT.S` with full IEEE-754 rounding
-- **Dynamic Rounding & FCSR:** Dynamic rounding mode (`frm`: RNE, RTZ, RDN, RUP, RMM) and sticky exception flags (`fflags`: NV, DZ, OF, UF, NX), with traps on illegal rounding modes
-- **Dual Register Files:** Separate 32-entry integer and floating-point register files; `FLW` and `FSW` reuse the integer load/store address path
-- **Hardware-Resolved Misalignment:** Unaligned integer and floating-point loads and stores are handled natively in hardware as two memory beats without raising exceptions
-- **RISC-V External Debug over JTAG:** JTAG DTM and Debug Module (0.13 spec) supporting halt, register inspection (`x0`–`x31`, `f0`–`f31`, CSRs), system-bus memory read/write, resume, and single-step
-- **Clean Synthesizable RTL:** Pure SystemVerilog with no proprietary IP, verified with Verilator and Vivado
+- **Rounding and flags:** all five rounding modes (RNE, RTZ, RDN, RUP, RMM), sticky exception flags (NV, DZ, OF, UF, NX), and a trap on illegal rounding modes
+- **Misaligned integer and floating-point loads and stores** complete in hardware as two memory accesses, without a trap
+- **Debugger functions:** halt, resume, single-step, inspection of `x0`–`x31`, `f0`–`f31` and CSRs, memory read and write
+- **Plain SystemVerilog** without proprietary IP
 
 ---
 
 ## Resource Utilization
 
-Synthesized and implemented using **AMD Vivado** targeting the **Arty A7-100T** (`xc7a100tcsg324-1`) evaluation board.
+Synthesized and implemented using **AMD Vivado** for the `xc7a100tcsg324-1`.
 
 | Configuration | LUTs | BRAM | DSP |
 | :--- | :---: | :---: | :---: |
@@ -60,7 +56,7 @@ Synthesized and implemented using **AMD Vivado** targeting the **Arty A7-100T** 
 
 Measured on FPGA **Arty A7-100T**.
 
-| Benchmark | FPGA (Arty A7-100T @ 50 MHz) |
+| Benchmark | At 50 MHz |
 | :--- | :--- |
 | **CoreMark 1.0** (10 iter) | **1.4289 CoreMark/MHz** |
 | **Dhrystone 2.1** (1,000 runs) | **0.502 DMIPS/MHz** |
@@ -76,30 +72,13 @@ Detailed results: **[tests.md](tests.md)**
 | **Verilator** | 5.018 or later | RTL simulation (`verilator --binary --timing`) |
 | **Python** | 3.10 or later | Test-program builders and co-simulation |
 | **RISC-V GCC** | 13.0 or later (`riscv-none-elf-*` or `riscv64-unknown-elf-*`) | Compiling firmware and test programs |
-| **Vivado** | 2023.2 *(optional)* | FPGA synthesis and implementation for Digilent Arty A7-100T (xc7a100tcsg324-1) |
+| **Vivado** | 2023.2 *(optional)* | FPGA builds |
 
 Set `RISCV_TC=/path/to/toolchain/bin` to point at a non-`PATH` toolchain.
 
 ---
 
 ## Build & Test
-
-A single top-level **Makefile** covers the most common workflows. For fine-grained control every action is also available directly through `build.sh`.
-
-### Makefile targets
-
-```bash
-make              # compile RTL + run self-checking smoke test
-make cosim        # co-simulate against the golden ISA model
-make fptest       # directed floating-point instruction suite
-make roundtest    # directed dynamic-rounding & FCSR trap suite
-make rvfi         # RISC-V Formal Interface trace validation
-make debug        # JTAG DTM & Debug Module verification
-make clean        # remove simulation and build artifacts
-make help         # list all targets
-```
-
-### All `build.sh` actions
 
 ```bash
 ./build.sh sim        # smoke test
@@ -112,7 +91,7 @@ make help         # list all targets
 ./run_tests.sh        # full regression battery checked against tests/expected.txt
 ```
 
-For in depth results and per-test details: **[tests.md](tests.md)**.
+`make` runs the smoke test; `make help` lists the shortcuts for the other scripts.
 
 ---
 
@@ -135,9 +114,6 @@ For in depth results and per-test details: **[tests.md](tests.md)**.
 
 ```
 MIST-FE/
-├── Makefile                    top-level build & test entry point
-├── build.sh                    fine-grained simulation & test driver
-├── tests.md                    comprehensive verification & test report
 ├── rtl/
 │   ├── common/                 shared leaf cells (pkg, ALU, RegFile, MulDiv, CSR, ImmGen, Branch)
 │   ├── mist_fe_core.sv         multi-cycle RV32IMF datapath & control FSM
