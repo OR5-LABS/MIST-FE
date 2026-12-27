@@ -4,6 +4,8 @@
 # Most testbenches end with $finish, so exit codes alone cannot be trusted;
 # counting verdict lines catches silent failures and silent test removals.
 #
+# An entry "build.sh:sim" runs "bash build.sh sim".
+#
 #   ./run_tests.sh             check against tests/expected.txt (CI mode)
 #   ./run_tests.sh --baseline  re-record tests/expected.txt from this run
 set -u
@@ -19,11 +21,11 @@ count() {  # $1 = log -> "pass fail"
 }
 
 if [ "$mode" = "--baseline" ]; then
-  scripts=$(ls *.sh | grep -v '^run_tests\.sh$')
+  scripts=$(awk '!/^#/ && NF {print $1}' tests/expected.txt)
   : > tests/expected.txt.new
   for s in $scripts; do
-    log="build/test-logs/${s%.sh}.log"
-    timeout 3600 bash "$s" > "$log" 2>&1; rc=$?
+    log="build/test-logs/$(tr ':' '_' <<<"${s/.sh/}").log"
+    timeout 3600 bash ${s/:/ } > "$log" 2>&1; rc=$?
     read -r p f < <(count "$log")
     known=$(grep -E "^$s " tests/expected.txt 2>/dev/null | sed -n 's/.*# KNOWN: //p')
     printf '%s %s %s %s%s\n' "$s" "$rc" "$p" "$f" "${known:+ # KNOWN: $known}" | tee -a tests/expected.txt.new
@@ -35,8 +37,8 @@ fi
 status=0
 while read -r s erc ep ef rest; do
   case "$s" in ''|\#*) continue ;; esac
-  log="build/test-logs/${s%.sh}.log"
-  timeout 3600 bash "$s" > "$log" 2>&1; rc=$?
+  log="build/test-logs/$(tr ':' '_' <<<"${s/.sh/}").log"
+  timeout 3600 bash ${s/:/ } > "$log" 2>&1; rc=$?
   read -r p f < <(count "$log")
   known=$(echo "$rest" | sed -n 's/.*# KNOWN: //p')
   if [ "$rc" = "$erc" ] && [ "$p" = "$ep" ] && [ "$f" = "$ef" ]; then
