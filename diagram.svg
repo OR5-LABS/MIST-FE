@@ -5,7 +5,7 @@
 <marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1d3557"/></marker>
 </defs>
 <rect width="960" height="440" fill="#ffffff"/>
-<text transform="translate(30 220) rotate(-90)" text-anchor="middle" font-size="24" font-weight="bold" fill="#111">MIST-FE (RV32IMF)</text>
+<text transform="translate(30 220) rotate(-90)" text-anchor="middle" font-size="24" font-weight="bold" fill="#111">MIST-FE (RV32IMAF)</text>
 <g transform="translate(35 0)">
 
 <!-- return arcs -->
@@ -13,13 +13,13 @@
 <text x="300" y="30" text-anchor="middle" fill="#d62828" font-weight="bold">LOAD / FLW done → next instruction</text>
 
 <path d="M290 150 C275 90 140 90 115 150" fill="none" stroke="#d62828" stroke-width="2.5" marker-end="url(#r)"/>
-<text x="200" y="82" text-anchor="middle" fill="#d62828" font-weight="bold">ALU / FPU / branch / CSR / trap</text>
+<text x="200" y="82" text-anchor="middle" fill="#d62828" font-weight="bold">ALU / branch / CSR / store</text>
 
 <path d="M510 260 V330 H140 V212" fill="none" stroke="#d62828" stroke-width="2.5" marker-end="url(#r)"/>
 <text x="325" y="345" text-anchor="middle" fill="#d62828" font-weight="bold">MD (mul/div) done → next instruction</text>
 
 <path d="M510 380 V415 H80 V212" fill="none" stroke="#d62828" stroke-width="2.5" marker-end="url(#r)"/>
-<text x="295" y="425" text-anchor="middle" fill="#d62828" font-weight="bold">FDIV / FSQRT done → next instruction</text>
+<text x="295" y="425" text-anchor="middle" fill="#d62828" font-weight="bold">FP unit done → next instruction</text>
 
 <!-- forward transitions -->
 <line x1="172" y1="180" x2="238" y2="180" stroke="#111" stroke-width="2.5" marker-end="url(#k)"/>
@@ -30,7 +30,7 @@
 <text x="380" y="222" text-anchor="start" font-weight="bold" fill="#111" transform="rotate(18 380 222)">int mul / div</text>
 
 <line x1="322" y1="210" x2="456" y2="355" stroke="#111" stroke-width="2.5" marker-end="url(#k)"/>
-<text x="350" y="300" text-anchor="start" font-weight="bold" fill="#111" transform="rotate(32 350 300)">fdiv / fsqrt</text>
+<text x="350" y="300" text-anchor="start" font-weight="bold" fill="#111" transform="rotate(32 350 300)">FP instructions</text>
 
 <!-- states -->
 <rect x="68" y="150" width="104" height="60" rx="8" fill="#dff0d8" stroke="#4a9d3f" stroke-width="2.5"/>
@@ -47,8 +47,8 @@
 <text x="510" y="241" text-anchor="middle" font-size="18" font-weight="bold">MD</text>
 
 <rect x="458" y="325" width="104" height="60" rx="8" fill="#f4cccc" stroke="#cc0000" stroke-width="2.5"/>
-<text x="510" y="355" text-anchor="middle" font-size="16" font-weight="bold">FDIV</text>
-<text x="510" y="373" text-anchor="middle" font-size="11" fill="#555">Iterative FSQRT</text>
+<text x="510" y="355" text-anchor="middle" font-size="16" font-weight="bold">FP</text>
+<text x="510" y="373" text-anchor="middle" font-size="11" fill="#555">FPU, FDIV, FSQRT</text>
 
 <!-- architecture detail box on right -->
 <g transform="translate(620 40)">
@@ -58,7 +58,7 @@
   
   <rect x="20" y="55" width="240" height="42" rx="6" fill="#e8f4f8" stroke="#17a2b8" stroke-width="1.5"/>
   <text x="140" y="75" text-anchor="middle" font-size="12" font-weight="bold" fill="#0c5460">MIST-FE Single-Precision FPU</text>
-  <text x="140" y="90" text-anchor="middle" font-size="10" fill="#495057">Single-cycle FADD/FMUL/FMA/FCVT</text>
+  <text x="140" y="90" text-anchor="middle" font-size="10" fill="#495057">Staged FADD/FMUL/FMA/FCVT</text>
   
   <rect x="20" y="108" width="240" height="42" rx="6" fill="#e2e3e5" stroke="#383d41" stroke-width="1.5"/>
   <text x="140" y="128" text-anchor="middle" font-size="12" font-weight="bold" fill="#1b1e21">Dual Register Files (32x32)</text>

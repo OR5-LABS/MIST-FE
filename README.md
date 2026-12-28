@@ -24,10 +24,12 @@ A compact **RV32IMAF** core with a single-precision FPU, for embedded control, e
 | :--- | :--- |
 | **ISA** | `RV32IMAF_Zicsr_Zifencei` |
 | **Microarchitecture** | Multi-cycle FSM, non-pipelined, deterministic |
-| **Floating-Point Unit** | Single-precision (binary32) FPU + iterative FDIV/FSQRT |
+| **Floating-Point Unit** | Single precision (binary32), registers between all steps; iterative FDIV and FSQRT |
 | **Privilege Modes** | Machine (M) |
 | **Register Files** | Integer GPR (`x0`–`x31`) and Floating-Point FPR (`f0`–`f31`), both 32×32-bit |
-| **Timer & Interrupts** | RISC-V CLINT (`mtime`, `mtimecmp`, `msip`) |
+| **Interrupts** | Machine timer, software and external; the small SoC has a CLINT (`mtime`, `mtimecmp`, `msip`) |
+| **Bus Interfaces** | Separate instruction and data ports for synchronous memories, with a wait input |
+| **Counters** | `mcycle`, `minstret`, and `mhpmcounter3` to `6` for cycles (event 1) or instructions (event 2) |
 | **Debug** | RISC-V External Debug via JTAG (debug spec 0.13, DTM + DM, IDCODE `0x4D49_5355`) |
 | **Target FPGA** | Digilent Arty A7-100T |
 
@@ -45,30 +47,13 @@ A compact **RV32IMAF** core with a single-precision FPU, for embedded control, e
 
 ## Performance
 
-Measured on a Digilent Arty A7-100T at 50 MHz, code and data in on-chip block RAM, GCC 14.2.0. CoreMark uses the unmodified EEMBC sources and runs for more than 10 seconds; Dhrystone is built without inlining.
-
-| Benchmark | Score | at 50 MHz |
-| :--- | :---: | :---: |
-| CoreMark, `rv32im` | **1.842 CoreMark/MHz** | 92.1 CoreMark |
-| Dhrystone 2.1 | **0.752 DMIPS/MHz** | 37.6 DMIPS |
-
-The core reads memory in the same cycle as the address; the board design provides this with block RAMs that read on the falling clock edge. The scores apply to such a memory.
-
-Board logs and the steps to reproduce the scores: [fpga/arty_bench/](fpga/arty_bench/).
+@@PERF@@
 
 ---
 
 ## FPGA Implementation
 
-Core only, placed and routed with AMD Vivado 2023.2 for the Artix-7 `xc7a100tcsg324-1` (slowest speed grade).
-
-| | |
-| :--- | :---: |
-| Clock (timing met) | 50 MHz |
-| LUTs | 5,120 |
-| Registers | 1,369 |
-| DSP blocks | 14 |
-| Block RAM | 0 |
+@@FPGA@@
 
 ---
 
@@ -76,9 +61,7 @@ Core only, placed and routed with AMD Vivado 2023.2 for the Artix-7 `xc7a100tcsg
 
 | Method | Result |
 | :--- | :--- |
-| RISC-V architecture tests (`riscv-arch-test`, Sail reference) | **201 / 201** |
-| Berkeley TestFloat vectors, all rounding modes | 123,746,352, 0 wrong |
-| Upstream `riscv-tests` | 87 / 88; the other one tests memory protection |
+@@VERIF@@
 
 Details: [tests.md](tests.md).
 
@@ -105,7 +88,7 @@ Set `RISCV_TC=/path/to/toolchain/bin` to point at a non-`PATH` toolchain.
 ./build.sh fptest     # directed floating-point tests
 ./build.sh fpu        # FPU against stored Berkeley TestFloat vectors
 ./build.sh roundtest  # dynamic rounding & FCSR trap suite
-./build.sh privtest   # mstatus.FS, CSR access rules, atomics alignment, traps
+./build.sh privtest   # mstatus.FS, CSR access rules, counters, misaligned jumps and accesses, traps
 ./build.sh rvfi       # RISC-V Formal Interface trace self-check
 ./build.sh debug      # JTAG DTM & Debug Module verification
 ./build.sh clean      # remove build artifacts
@@ -116,20 +99,22 @@ Set `RISCV_TC=/path/to/toolchain/bin` to point at a non-`PATH` toolchain.
 
 ---
 
-## Floating-Point Unit & Rounding Architecture
+## Instruction Timing
 
-Clock cycles for each instruction, with fetch, measured in simulation:
+Clock cycles for each instruction, with fetch, measured in simulation with memories without wait states:
 
 | Group | Instructions | Cycles | Notes |
 | :--- | :--- | :---: | :--- |
-| **Arithmetic** | `FADD.S`, `FSUB.S`, `FMUL.S` | 4 | One datapath computes a·b + c; add and multiply are cases of it |
-| **Fused Multiply-Add** | `FMADD.S`, `FMSUB.S`, `FNMADD.S`, `FNMSUB.S` | 4 | One rounding of the exact result |
-| **Division / Sqrt** | `FDIV.S`, `FSQRT.S` | 32 | One result bit per cycle; up to 82 with subnormal operands or results, 4 for special values |
-| **Compare / MinMax** | `FEQ.S`, `FLT.S`, `FLE.S`, `FMIN.S`, `FMAX.S` | 4 | Quiet and signaling NaN as in the F extension |
-| **Conversions** | `FCVT.W.S`, `FCVT.WU.S`, `FCVT.S.W`, `FCVT.S.WU` | 4 | |
-| **Sign-Injection, Classify** | `FSGNJ.S`, `FSGNJN.S`, `FSGNJX.S`, `FCLASS.S` | 4 | |
-| **Moves** | `FMV.X.W`, `FMV.W.X` | 2 | |
+| **Arithmetic, Fused** | `FADD.S`, `FSUB.S`, `FMUL.S`, `FMADD.S`, `FMSUB.S`, `FNMADD.S`, `FNMSUB.S` | 8 | One datapath computes a·b + c with one rounding; add and multiply are cases of it |
+| **Division / Sqrt** | `FDIV.S`, `FSQRT.S` | 33 | One result bit per cycle; up to 83 with subnormal operands or results, 5 for special values |
+| **Compare, MinMax, Classify** | `FEQ.S`, `FLT.S`, `FLE.S`, `FMIN.S`, `FMAX.S`, `FCLASS.S` | 3 | Quiet and signaling NaN as in the F extension |
+| **Float to Integer** | `FCVT.W.S`, `FCVT.WU.S` | 5 | |
+| **Integer to Float** | `FCVT.S.W`, `FCVT.S.WU` | 6 | |
+| **Moves, Sign-Injection** | `FMV.X.W`, `FMV.W.X`, `FSGNJ.S`, `FSGNJN.S`, `FSGNJX.S` | 3 | |
 | **Load / Store** | `FLW`, `FSW` | 3, 2 | One more when misaligned |
+| **Integer** | ALU, branch, jump, CSR / load / store | 2 / 3 / 2 | Load and store: one more when misaligned |
+| **Integer Multiply / Divide** | `MUL*` / `DIV*`, `REM*` | 4 / 37 | |
+| **Atomics** | `LR.W` / `AMO*.W` | 4 / 6 | |
 
 ---
 
@@ -138,19 +123,20 @@ Clock cycles for each instruction, with fetch, measured in simulation:
 ```
 MIST-FE/
 ├── rtl/
-│   ├── common/                 shared leaf cells (pkg, ALU, RegFile, MulDiv, CSR, ImmGen, Branch)
-│   ├── mist_fe_core.sv         multi-cycle RV32IMAF datapath & control FSM
-│   ├── mist_fe_fpu.sv          single-precision IEEE-754 FPU
-│   ├── mist_fe_fdivsqrt.sv     iterative division & square-root engine
-│   ├── mist_fe_fregfile.sv     32×32-bit floating-point register file (f0–f31)
-│   ├── mist_fe_debug.sv        JTAG DTM + RISC-V Debug Module (0.13 spec)
-│   └── mist_fe_soc.sv          minimal SoC wrapper (IMEM, DRAM, CLINT, tohost)
+│   ├── mist_fe_core.sv         scalar core and floating-point side, connected
+│   ├── mist_fe_fp.sv           f registers, fcsr, decoder and sequence of the FP instructions
+│   ├── mist_fe_fpu.sv          add, multiply, fused, conversions, compares
+│   ├── mist_fe_fdivsqrt.sv     iterative division and square root
+│   ├── mist_fe_debug.sv        JTAG DTM and debug module (debug spec 0.13)
+│   ├── mist_fe_soc.sv          small SoC: memories, CLINT, debug module, tohost
+│   └── files.sh                list of the RTL files, for the scripts
+├── shared/mist_es/rtl/         the scalar core
 ├── tb/                         testbenches
-├── fpga/arty_bench/            benchmarks on the Arty A7-100T
-├── tests/                      regression list (expected.txt), FPU vectors and bench, riscv-tests, arch-test set-up
+├── fpga/arty_bench/            CoreMark and Dhrystone on the Arty A7-100T
+├── tests/                      regression list, FPU vectors, riscv-tests, architecture tests, comparison with Spike
 ├── programs/                   smoke test generator
-├── sw/                         firmware, binary-to-hex utilities, linker script
-└── tools/                      golden Python ISA model + co-simulation driver
+├── sw/                         directed test programs
+└── tools/                      Python ISA model and co-simulation driver
 ```
 
 ---
