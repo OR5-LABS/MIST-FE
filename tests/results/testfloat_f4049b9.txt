@@ -1,0 +1,77 @@
+Berkeley TestFloat Release 3e, level 1, seed 1, RISC-V specialization, tininess after rounding, against the units of RTL commit f4049b9
+68 runs, 123,746,352 vectors, 0 wrong. Then 600,000 operations against a model in the bench, 0 wrong
+
+ok    f32_add     rm0 vectors    46464 wrong value 0 wrong flags only 0 cycles 6 to 6
+ok    f32_add     rm1 vectors    46464 wrong value 0 wrong flags only 0 cycles 6 to 6
+ok    f32_add     rm2 vectors    46464 wrong value 0 wrong flags only 0 cycles 6 to 6
+ok    f32_add     rm3 vectors    46464 wrong value 0 wrong flags only 0 cycles 6 to 6
+ok    f32_add     rm4 vectors    46464 wrong value 0 wrong flags only 0 cycles 6 to 6
+ok    f32_div     rm0 vectors    46464 wrong value 0 wrong flags only 0 cycles 2 to 80
+ok    f32_div     rm1 vectors    46464 wrong value 0 wrong flags only 0 cycles 2 to 80
+ok    f32_div     rm2 vectors    46464 wrong value 0 wrong flags only 0 cycles 2 to 80
+ok    f32_div     rm3 vectors    46464 wrong value 0 wrong flags only 0 cycles 2 to 80
+ok    f32_div     rm4 vectors    46464 wrong value 0 wrong flags only 0 cycles 2 to 80
+ok    f32_eq      rm0 vectors    46464 wrong value 0 wrong flags only 0 cycles 1 to 1
+ok    f32_fmadd   rm0 vectors  6133248 wrong value 0 wrong flags only 0 cycles 6 to 6
+ok    f32_fmadd   rm1 vectors  6133248 wrong value 0 wrong flags only 0 cycles 6 to 6
+ok    f32_fmadd   rm2 vectors  6133248 wrong value 0 wrong flags only 0 cycles 6 to 6
+ok    f32_fmadd   rm3 vectors  6133248 wrong value 0 wrong flags only 0 cycles 6 to 6
+ok    f32_fmadd   rm4 vectors  6133248 wrong value 0 wrong flags only 0 cycles 6 to 6
+ok    f32_fmsub   rm0 vectors  6133248 wrong value 0 wrong flags only 0 cycles 6 to 6
+ok    f32_fmsub   rm1 vectors  6133248 wrong value 0 wrong flags only 0 cycles 6 to 6
+ok    f32_fmsub   rm2 vectors  6133248 wrong value 0 wrong flags only 0 cycles 6 to 6
+ok    f32_fmsub   rm3 vectors  6133248 wrong value 0 wrong flags only 0 cycles 6 to 6
+ok    f32_fmsub   rm4 vectors  6133248 wrong value 0 wrong flags only 0 cycles 6 to 6
+ok    f32_fnmadd  rm0 vectors  6133248 wrong value 0 wrong flags only 0 cycles 6 to 6
+ok    f32_fnmadd  rm1 vectors  6133248 wrong value 0 wrong flags only 0 cycles 6 to 6
+ok    f32_fnmadd  rm2 vectors  6133248 wrong value 0 wrong flags only 0 cycles 6 to 6
+ok    f32_fnmadd  rm3 vectors  6133248 wrong value 0 wrong flags only 0 cycles 6 to 6
+ok    f32_fnmadd  rm4 vectors  6133248 wrong value 0 wrong flags only 0 cycles 6 to 6
+ok    f32_fnmsub  rm0 vectors  6133248 wrong value 0 wrong flags only 0 cycles 6 to 6
+ok    f32_fnmsub  rm1 vectors  6133248 wrong value 0 wrong flags only 0 cycles 6 to 6
+ok    f32_fnmsub  rm2 vectors  6133248 wrong value 0 wrong flags only 0 cycles 6 to 6
+ok    f32_fnmsub  rm3 vectors  6133248 wrong value 0 wrong flags only 0 cycles 6 to 6
+ok    f32_fnmsub  rm4 vectors  6133248 wrong value 0 wrong flags only 0 cycles 6 to 6
+ok    f32_le      rm0 vectors    46464 wrong value 0 wrong flags only 0 cycles 1 to 1
+ok    f32_lt      rm0 vectors    46464 wrong value 0 wrong flags only 0 cycles 1 to 1
+ok    f32_mul     rm0 vectors    46464 wrong value 0 wrong flags only 0 cycles 6 to 6
+ok    f32_mul     rm1 vectors    46464 wrong value 0 wrong flags only 0 cycles 6 to 6
+ok    f32_mul     rm2 vectors    46464 wrong value 0 wrong flags only 0 cycles 6 to 6
+ok    f32_mul     rm3 vectors    46464 wrong value 0 wrong flags only 0 cycles 6 to 6
+ok    f32_mul     rm4 vectors    46464 wrong value 0 wrong flags only 0 cycles 6 to 6
+ok    f32_sqrt    rm0 vectors      600 wrong value 0 wrong flags only 0 cycles 2 to 53
+ok    f32_sqrt    rm1 vectors      600 wrong value 0 wrong flags only 0 cycles 2 to 53
+ok    f32_sqrt    rm2 vectors      600 wrong value 0 wrong flags only 0 cycles 2 to 53
+ok    f32_sqrt    rm3 vectors      600 wrong value 0 wrong flags only 0 cycles 2 to 53
+ok    f32_sqrt    rm4 vectors      600 wrong value 0 wrong flags only 0 cycles 2 to 53
+ok    f32_sub     rm0 vectors    46464 wrong value 0 wrong flags only 0 cycles 6 to 6
+ok    f32_sub     rm1 vectors    46464 wrong value 0 wrong flags only 0 cycles 6 to 6
+ok    f32_sub     rm2 vectors    46464 wrong value 0 wrong flags only 0 cycles 6 to 6
+ok    f32_sub     rm3 vectors    46464 wrong value 0 wrong flags only 0 cycles 6 to 6
+ok    f32_sub     rm4 vectors    46464 wrong value 0 wrong flags only 0 cycles 6 to 6
+ok    f32_to_i32  rm0 vectors      600 wrong value 0 wrong flags only 0 cycles 3 to 3
+ok    f32_to_i32  rm1 vectors      600 wrong value 0 wrong flags only 0 cycles 3 to 3
+ok    f32_to_i32  rm2 vectors      600 wrong value 0 wrong flags only 0 cycles 3 to 3
+ok    f32_to_i32  rm3 vectors      600 wrong value 0 wrong flags only 0 cycles 3 to 3
+ok    f32_to_i32  rm4 vectors      600 wrong value 0 wrong flags only 0 cycles 3 to 3
+ok    f32_to_ui32 rm0 vectors      600 wrong value 0 wrong flags only 0 cycles 3 to 3
+ok    f32_to_ui32 rm1 vectors      600 wrong value 0 wrong flags only 0 cycles 3 to 3
+ok    f32_to_ui32 rm2 vectors      600 wrong value 0 wrong flags only 0 cycles 3 to 3
+ok    f32_to_ui32 rm3 vectors      600 wrong value 0 wrong flags only 0 cycles 3 to 3
+ok    f32_to_ui32 rm4 vectors      600 wrong value 0 wrong flags only 0 cycles 3 to 3
+ok    i32_to_f32  rm0 vectors      372 wrong value 0 wrong flags only 0 cycles 4 to 4
+ok    i32_to_f32  rm1 vectors      372 wrong value 0 wrong flags only 0 cycles 4 to 4
+ok    i32_to_f32  rm2 vectors      372 wrong value 0 wrong flags only 0 cycles 4 to 4
+ok    i32_to_f32  rm3 vectors      372 wrong value 0 wrong flags only 0 cycles 4 to 4
+ok    i32_to_f32  rm4 vectors      372 wrong value 0 wrong flags only 0 cycles 4 to 4
+ok    ui32_to_f32 rm0 vectors      372 wrong value 0 wrong flags only 0 cycles 4 to 4
+ok    ui32_to_f32 rm1 vectors      372 wrong value 0 wrong flags only 0 cycles 4 to 4
+ok    ui32_to_f32 rm2 vectors      372 wrong value 0 wrong flags only 0 cycles 4 to 4
+ok    ui32_to_f32 rm3 vectors      372 wrong value 0 wrong flags only 0 cycles 4 to 4
+ok    ui32_to_f32 rm4 vectors      372 wrong value 0 wrong flags only 0 cycles 4 to 4
+ok    min         rm0 vectors   100000 wrong value 0 wrong flags only 0
+ok    max         rm0 vectors   100000 wrong value 0 wrong flags only 0
+ok    class       rm0 vectors   100000 wrong value 0 wrong flags only 0
+ok    sgnj        rm0 vectors   100000 wrong value 0 wrong flags only 0
+ok    sgnjn       rm0 vectors   100000 wrong value 0 wrong flags only 0
+ok    sgnjx       rm0 vectors   100000 wrong value 0 wrong flags only 0

@@ -4,10 +4,10 @@ RV32IMAF_Zicsr_Zifencei, machine mode. All results are for the RTL of commit `f4
 
 | Suite | Result | How to run |
 | :--- | :--- | :--- |
-| Berkeley TestFloat, level 1, all rounding modes | @@TF@@ vectors, 0 wrong | `TF=<dir> tests/fpu/run.sh full` |
+| Berkeley TestFloat, level 1, all rounding modes | 123,746,352 vectors, 0 wrong | `TF=<dir> tests/fpu/run.sh full` |
 | Stored sample of the TestFloat vectors | 40,191 vectors, 0 wrong | `./build.sh fpu` |
 | Random programs with FP instructions and interrupts compared with Spike | @@SP@@ instructions, 0 differences | `tests/spike/run.sh` |
-| Planted bugs | @@BUGS@@ found | `tests/spike/bugs.py` |
+| Planted bugs | 21 of 21 found | `tests/spike/bugs.py` |
 | riscv-arch-test `ff048d2`, reference Sail 0.17.1 | 201 of 201 passed | `tests/act` |
 | riscv-tests (rv32ui, um, ua, uf, mi) | 87 of 88 passed | `tests/riscv-tests.sh` |
 | Repository regression | 8 of 8 passed | `./run_tests.sh` |
@@ -29,6 +29,8 @@ The two units are driven through their own ports. The operands change to random 
 | `FEQ.S`, `FLT.S`, `FLE.S` | – | 139,392 | 0 |
 | `FMIN.S`, `FMAX.S`, `FCLASS.S`, `FSGNJ.S`, `FSGNJN.S`, `FSGNJX.S` (against a model in the bench) | – | 600,000 | 0 |
 
+Control: with one result bit flipped in every 1000th operation (`FAULT=1`), the bench reports 46 errors in 46,464 vectors. List of all runs: `tests/results/testfloat_f4049b9.txt`.
+
 ---
 
 ## Comparison with Spike
@@ -41,7 +43,31 @@ Differences that the specification allows are counted by name, not ignored: fail
 
 Bugs planted one at a time in copies of the RTL. The checks run in the order stored TestFloat vectors, Spike, `privtest`, `debug`; the table shows the first one that found the bug:
 
-@@BUGTAB@@
+| Planted bug | Found by |
+| :--- | :--- |
+| Bits shifted out by more than the frame are lost | TestFloat vectors |
+| Normalisation goes below the subnormal exponent | TestFloat vectors |
+| Subtraction ignores the bits shifted out | TestFloat vectors |
+| Exact zero is +0 also when rounding down | TestFloat vectors |
+| 2^32 converts to an integer without a flag | TestFloat vectors |
+| Inf - inf is not invalid | Spike |
+| Result taken one cycle early | TestFloat vectors |
+| Flags replace the old ones | Spike |
+| Rounding mode 5 is accepted | Spike |
+| A new flag alone does not make FS dirty | Spike |
+| FS = Off does not stop the FPU | Spike |
+| CSRRC of fcsr toggles bits | Spike |
+| FLW does not make FS dirty | Spike |
+| FSW stores the integer register | Spike |
+| A branch that is not taken can trap for its target | Spike |
+| An illegal F instruction writes its f register | Spike |
+| FLW and FSW work with FS = Off | Spike |
+| Mepc keeps bit 1 | Spike |
+| A write to mhpmcounterh does not replace the count | Spike |
+| The debugger reads x instead of f registers | `debug` |
+| A debugger write to f0 is lost | `debug` |
+
+The first version of the random programs missed the bug in `mhpmcounterh`, because they never selected an event for the counters. They do now. The unchanged RTL passes the same checks.
 
 ---
 

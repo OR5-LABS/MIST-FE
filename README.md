@@ -77,7 +77,7 @@ Core only, placed and routed in the benchmark design with AMD Vivado 2023.2 for 
 | Method | Result |
 | :--- | :--- |
 | RISC-V architecture tests (`riscv-arch-test`, Sail reference) | **201 / 201** |
-| Berkeley TestFloat vectors, all rounding modes | @@TF@@, 0 wrong |
+| Berkeley TestFloat vectors, all rounding modes | 123,746,352, 0 wrong |
 | Random programs with FP instructions and interrupts compared with Spike | @@SP@@ instructions, 0 differences |
 | Upstream `riscv-tests` | 87 / 88; the other one tests memory protection |
 
