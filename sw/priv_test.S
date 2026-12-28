@@ -217,8 +217,11 @@ _start:
     csrr t4, mhpmcounter3
     sub  t4, t4, t2
     CHECK t4, 2
-    csrw mhpmcounter3h, 5
+    csrw mhpmcounter3, x0
+    csrw mhpmcounter3h, 5        // a write to one half replaces the count of that instruction
+    csrr t3, mhpmcounter3
     csrr t2, mhpmcounter3h
+    CHECK t3, 0
     CHECK t2, 5
     csrw mhpmevent6, 1
     csrr t2, mhpmcounter6

@@ -94,7 +94,12 @@ struct Gen {
   void call() { u32 a = pc; w(0); u32 b = pc; w(0); u32 f = pc, n = R(4); for (u32 i = 0; i < n; i++) simple(); if (F.c && R(2)) h(0x8082); else w(0x00008067); u32 e = pc; pc = a; w(Jt(f - a, 1)); pc = b; w(Jt(e - b, 0)); pc = e; }
   void indirect() { u32 a = pc; w(0x17 | 3 << 7); w(0); u32 n = R(3); for (u32 i = 0; i < n; i++) simple(); u32 s = pc; pc = a + 4; w(I(s - a, 3, 0, R(2) ? 1 : 0, 0x67)); pc = s; }
   void selfmod() { if (pc & 2) hc(1); u32 a = pc; w(0x17 | 3 << 7); u32 ni = I(R(2048), 5 + R(14), 0, rd(), 0x13); li(4, ni); u32 s = pc; w(0); w(0x100f); u32 t = pc; w(R(2) ? Bt(8, 0, 0, 0) : I(1, 5, 0, 5, 0x13)); w(I(1, 6, 0, 6, 0x13)); u32 e = pc; pc = s; w(Sw(t - a, 4, 3, 2)); pc = e; }
+  // the programmable counters: choose an event, write one half, read both; events that count nothing are among them
+  void hpm() { u32 n = R(4), e = R(3) ? 2 : R(8); if (R(2)) { li(5, e); w(Cs(0x323 + n, 1, 5, rd())); } if (R(2)) simple();
+    if (R(2)) w(Cs((R(2) ? 0xB03 : 0xB83) + n, 1 + R(3) + 4 * R(2), rs(), rd())); if (R(3) == 0) { li(6, 0xffffffff - R(3)); w(Cs(0xB03 + n, 1, 6, 0)); }
+    if (R(3) == 0) simple(); w(Cs(0xB03 + n, 2, 0, rd())); w(Cs(0xB83 + n, 2, 0, rd())); if (R(3) == 0) w(Cs(0x323 + n, 2, 0, rd())); }
   void csr_any() { if (!F.csr) return;
+    if (F.fp && R(6) == 0) { hpm(); return; }
     u32 k = R(10), f = 1 + R(3) + 4 * R(2);
     if (k < 4 || um) w(Cs(F.rcsr[R(F.rcsr.size())], 2, 0, rd()));                          // read
     else if (k < 7) w(Cs(F.wcsr[R(F.wcsr.size())], f, rs(), rd()));                         // write
