@@ -10,7 +10,7 @@
 // The next instruction reads its operands one cycle after that.
 //
 // Cycles in S_VEC: moves, compares, min, max, class, sign injection, fcsr 1; float to integer 3;
-// integer to float 4; add, multiply, fused 6; division and square root 29 or more.
+// integer to float 4; add, multiply, fused 6; division and square root 31, more with subnormals, 3 for special values.
 // ============================================================================
 module mist_fe_fp
   import mist_fe_fpu_pkg::*;
