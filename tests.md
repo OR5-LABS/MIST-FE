@@ -6,7 +6,7 @@ RV32IMAF_Zicsr_Zifencei, machine mode. All results are for the RTL of commit `f4
 | :--- | :--- | :--- |
 | Berkeley TestFloat, level 1, all rounding modes | 123,746,352 vectors, 0 wrong | `TF=<dir> tests/fpu/run.sh full` |
 | Stored sample of the TestFloat vectors | 40,191 vectors, 0 wrong | `./build.sh fpu` |
-| Random programs with FP instructions and interrupts compared with Spike | @@SP@@ instructions, 0 differences | `tests/spike/run.sh` |
+| Random programs with FP instructions and interrupts compared with Spike | 16,000,000 instructions, 0 differences | `tests/spike/run.sh` |
 | Planted bugs | 21 of 21 found | `tests/spike/bugs.py` |
 | riscv-arch-test `ff048d2`, reference Sail 0.17.1 | 201 of 201 passed | `tests/act` |
 | riscv-tests (rv32ui, um, ua, uf, mi) | 87 of 88 passed | `tests/riscv-tests.sh` |
@@ -37,7 +37,19 @@ Control: with one result bit flipped in every 1000th operation (`FAULT=1`), the 
 
 Random programs run at the same time on the RTL and on Spike, the RISC-V reference simulator, configured as RV32IMAF. After every instruction the bench compares the address, the integer result, all 32 f registers, `fcsr`, the memory writes and the trap state. `mhpmcounter3` to `6` are compared with a small model, because they read as zero in Spike.
 
-@@SPTAB@@
+| | |
+| :--- | ---: |
+| Instructions, half of them with wait states on both memory ports | 16,000,000 |
+| Traps | 479,147 |
+| Interrupts | 1,098,292 |
+| FP instructions that completed, `FLW` and `FSW` included | 1,155,818 |
+| Fused / add, subtract, multiply | 158,405 / 200,499 |
+| `FDIV.S`, `FSQRT.S` | 79,784 |
+| FP instructions with FS = Off, which must trap | 119,737 |
+| Illegal codes in the FP opcodes | 105,536 |
+| Misaligned jump targets, which must trap | 20,334 |
+| Accesses to the programmable counters, equal to the model | 97,279 |
+| Differences | 0 |
 
 Differences that the specification allows are counted by name, not ignored: failing SC after another store of the hart, misaligned atomics (misaligned exception instead of access fault), `mtval` = 0 after EBREAK, `mtvec` with direct mode only, `marchid`, cycle counters, interrupt lines in `mip`, and `mstatus.FS`, which Spike sets to Dirty when an instruction raises a flag that is set already.
 
