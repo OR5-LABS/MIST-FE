@@ -157,13 +157,17 @@ Vivado 2023.2, `xc7a100tcsg324-1`, benchmark design with real block RAM, after p
 
 ## Benchmarks
 
-Simulation of the benchmark design, code and data in block RAM, xPack GCC 14.2.0, `-march=rv32im_zicsr`. A run on the board at 100 MHz is still to be done.
+Digilent Arty A7-100T, 100 MHz, code and data in block RAM, xPack GCC 14.2.0, `-march=rv32im_zicsr`. Each run is timed by the cycle counter of the SoC and by the PC that receives the report. Both programs use integer instructions only.
 
-| Benchmark | Run | Cycles | Score |
-| :--- | :--- | ---: | :--- |
-| CoreMark 1.0 | 10 iterations, CRCs correct | 5,427,420 | 1.842 CoreMark/MHz |
-| Dhrystone 2.1 | 2,000 runs, results correct | 1,510,039 | 0.753 DMIPS/MHz |
+| | CoreMark | Dhrystone 2.1 |
+| :--- | :---: | :---: |
+| Score | **184.2 CoreMark**, 1.842 per MHz | **75.1 DMIPS**, 0.751 per MHz |
+| Iterations | 5,000 | 500,000 |
+| Cycles | 2,713,867,761 | 378,500,039 |
+| Time from the cycle counter | 27.14 s | 3.79 s |
+| Time measured by the PC | 27.15 s | 3.81 s |
+| Result check | Checksums correct | Correct |
 
-CoreMark rules ask for a run of at least 10 seconds; this simulation is shorter, so the figure is an estimate and not a reportable score.
+Logs: [fpga/arty_bench/results/](fpga/arty_bench/results/).
 
 **Compiler options.** CoreMark: `-O3 -funroll-all-loops -finline-limit=10000 --param max-inline-insns-auto=200 -mbranch-cost=1 -fno-code-hoisting -fno-if-conversion2`. Dhrystone: `-O3 -fno-inline -mbranch-cost=1 -fno-code-hoisting -fno-if-conversion2`.

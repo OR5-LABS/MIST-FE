@@ -47,14 +47,14 @@ A compact **RV32IMAF** core with a single-precision FPU, for embedded control, e
 
 ## Performance
 
-Measured in simulation of the benchmark design for the Arty A7-100T, code and data in on-chip block RAM, GCC 14.2.0. CoreMark uses the unmodified EEMBC sources; Dhrystone is built without inlining. A run on the board at 100 MHz is still to be done.
+Measured on a Digilent Arty A7-100T, code and data in on-chip block RAM, GCC 14.2.0. CoreMark uses the unmodified EEMBC sources and runs for more than 10 seconds; Dhrystone is built without inlining. Both are integer programs and do not use the floating-point units.
 
-| Benchmark | Score |
+| Benchmark | 100 MHz |
 | :--- | :---: |
-| CoreMark, `rv32im` (10 iterations) | 1.842 CoreMark/MHz |
-| Dhrystone 2.1 (2,000 runs) | 0.753 DMIPS/MHz |
+| CoreMark, `rv32im` | **184.2 CoreMark**, 1.842 CoreMark/MHz |
+| Dhrystone 2.1 | **75.1 DMIPS**, 0.751 DMIPS/MHz |
 
-Steps to reproduce the scores: [fpga/arty_bench/](fpga/arty_bench/).
+Board logs and the steps to reproduce the scores: [fpga/arty_bench/](fpga/arty_bench/).
 
 ---
 
