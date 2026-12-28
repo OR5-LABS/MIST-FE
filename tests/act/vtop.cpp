@@ -1,10 +1,11 @@
-// vtop.cpp - ELF loader, 16 MB RAM at 0x8000_0000 and test devices.
+// vtop.cpp - ELF loader, 16 MB synchronous RAM at 0x8000_0000 and test devices.
 //   vtop <file.elf> [+trace=<file>] [+max=<cycles>] [+cov=<file>] [+tohost=<hex address>]
 //   +tohost: a non-zero store to this address also ends the run (value 1 = pass)
 // Devices (0xC000_0000): 000 W character   008 W exit code
 //   010/014 W set/clear software interrupt   020/030 W set/clear external interrupt
 //   100/104 mtime   108/10C mtimecmp
-// The trace has one line per retired instruction: pc insn rd value (rd 0: nothing written).
+// The trace has one line per retired instruction: pc insn mode trap intr rd value, then
+// store address/mask/data.
 #include "Vvtop.h"
 #include "verilated.h"
 #if VM_COVERAGE
@@ -18,7 +19,7 @@
 #include <vector>
 static const uint32_t BASE = 0x80000000u, SIZE = 1u << 24;
 static std::vector<uint8_t> ram(SIZE);
-static uint64_t mtime_ = 0, mtimecmp = ~0ull;
+static uint64_t cycles_div = 0, mtime_ = 0, mtimecmp = ~0ull;
 static bool sirq = false, eirq = false, done = false;
 static int code = 0;
 static uint32_t tohost = 0;
@@ -62,14 +63,14 @@ int main(int argc, char **argv) {
   VerilatedContext ctx; Vvtop t{&ctx}; uint64_t n = 0, ins = 0;
   t.rst = 1; t.clk = 0; t.eval();
   for (; n < max && !done; n++) {
-    // the memory answers in the same cycle
-    t.imem_rdata = rd32(t.imem_addr); t.eval();
-    t.dmem_rdata = t.dmem_re ? load(t.dmem_addr) : 0xDEADBEEFu; t.eval();      // no valid data unless requested
+    // synchronous memory: address before the edge, data after it, valid for one cycle only
+    uint32_t ir = t.imem_en ? rd32(t.imem_addr) : 0xDEADBEEFu, dr = t.dmem_re ? load(t.dmem_addr) : 0xDEADBEEFu;
     bool we = t.dmem_we && !t.rst; uint32_t da = t.dmem_addr, wd = t.dmem_wdata, be = t.dmem_be;
-    if (t.retire_valid && !t.rst) { ins++; if (tf) fprintf(tf, "%08x %08x %d %08x\n", t.retire_pc, t.retire_instr, t.retire_rd_we ? t.retire_rd : 0, t.retire_rd_we ? t.retire_rd_val : 0); }
+    if (t.rvfi_valid && !t.rst) { ins++; if (tf) { fprintf(tf, "%08x %08x %d %d %d %d %08x", t.rvfi_pc_rdata, t.rvfi_insn, t.rvfi_mode, t.rvfi_trap, t.rvfi_intr, t.rvfi_rd_addr, t.rvfi_rd_wdata); if (t.rvfi_mem_wmask) fprintf(tf, " %08x %x %08x", t.rvfi_mem_addr, t.rvfi_mem_wmask, t.rvfi_mem_wdata); fputc('\n', tf); } }
     t.clk = 1; t.eval();
+    t.imem_rdata = ir; t.dmem_rdata = dr;
     if (we) store(da, wd, be);
-    if (n % 8 == 0) mtime_++;       // slower than the core, like a real time base: tests read time through a trap handler
+    if (cycles_div++ & 1) mtime_++;                     // one tick every two clocks
     t.irq_timer = mtime_ >= mtimecmp; t.irq_soft = sirq; t.irq_ext = eirq;
     t.clk = 0; if (n == 4) t.rst = 0; t.eval();
   }

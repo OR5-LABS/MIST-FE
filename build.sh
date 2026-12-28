@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ============================================================================
-# build.sh — build & run MIST-FE (multi-cycle RV32IMF) under Verilator.
+# build.sh — build & run MIST-FE (multi-cycle RV32IMAF) under Verilator.
 #
 #   ./build.sh [all|sim|cosim|fptest|roundtest|privtest|fpu|rvfi|debug|clean]
 #
@@ -24,22 +24,18 @@ ACTION="${1:-all}"
 status=0
 
 R=rtl
-C=rtl/common
-
-CELLS="$C/mist_fe_pkg.sv $C/mist_fe_alu.sv $C/mist_fe_regfile.sv \
-       $C/mist_fe_muldiv.sv $C/mist_fe_csr.sv \
-       $C/mist_fe_immgen.sv $C/mist_fe_branch.sv"
-FP_RTL="$R/mist_fe_fpu.sv $R/mist_fe_fdivsqrt.sv $R/mist_fe_fregfile.sv"
-CORE="$FP_RTL $R/mist_fe_debug.sv $R/mist_fe_core.sv $R/mist_fe_soc.sv"
+source rtl/files.sh          # K, F: the scalar core and all files of MIST-FE
+CELLS="$F"
+CORE="$R/mist_fe_debug.sv $R/mist_fe_soc.sv"
 
 # vl_build <top> <extra verilator args...> <sources...>
 # Builds sim/<top> with Verilator (--binary --timing); output goes to sim/vl_<top>.
 vl_build() {
   local top="$1"; shift
   mkdir -p sim
-  "$VERILATOR" --binary --timing -j 2 -Wno-fatal -Wno-lint -Wno-style \
+  "$VERILATOR" --binary --timing -j 2 -fno-life -Wno-fatal -Wno-lint -Wno-style \
     --timescale 1ns/1ps --Mdir "sim/vl_$top" -o "../$top" --top-module "$top" \
-    -I"$C" -I"$R" "$@" > "sim/vl_$top.log" 2>&1 \
+    -I"$K" "$@" > "sim/vl_$top.log" 2>&1 \
     || { cat "sim/vl_$top.log"; echo "ERROR: Verilator build of $top failed"; exit 1; }
 }
 

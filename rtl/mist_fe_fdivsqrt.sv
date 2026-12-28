@@ -49,7 +49,7 @@ module mist_fe_fdivsqrt
   // one step: subtract 2b (division) or {root,01} (square root) if it fits
   wire [28:0] sh    = root ? {rem[26:0], rad[25:24]} : {rem, 1'b0};
   wire [29:0] trial = {1'b0, sh} - (root ? {2'b0, q, 2'b01} : {5'b0, mb, 1'b0});
-  wire [34:0] rnd   = fp_round(rrm, sgn, e[9:0], q, t);
+  wire [34:0] rnd   = fp_round(rrm, sgn, 10'(e - 11'sd1), q, t);
 
   always_ff @(posedge clk) begin
     done <= 1'b0;

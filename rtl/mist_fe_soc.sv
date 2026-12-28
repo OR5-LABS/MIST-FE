@@ -1,5 +1,5 @@
 // ============================================================================
-// mist_fe_soc.sv — Minimal SoC wrapper for the RV32IMF MIST-FE core.
+// mist_fe_soc.sv — Minimal SoC wrapper for the RV32IMAF MIST-FE core. Synchronous memories.
 // Address map matches the family: IMEM @0, tohost @0x2000_0000,
 // CLINT @0x0200_xxxx, DRAM @0x8000_0000. The low IMEM region is one unified
 // read/write memory: the core fetches from it and may also load from and store
@@ -11,10 +11,10 @@
 // modify GPRs, CSRs *and* the FP register file (regno 0x1020+). Tie tck/tms/tdi
 // low if unused.
 // ============================================================================
-`include "mist_fe_pkg.sv"
+`include "mist_es_pkg.sv"
 
 module mist_fe_soc
-  import mist_fe_pkg::*;
+  import mist_es_pkg::*;
 #(
   parameter int unsigned IMEM_WORDS = 8192,
   parameter int unsigned DRAM_WORDS = 8192,
@@ -35,14 +35,15 @@ module mist_fe_soc
   output logic [XLEN-1:0]   retire_instr,
   output logic              retire_rd_we,
   output logic [4:0]        retire_rd,
-  output logic [XLEN-1:0]   retire_rd_val
+  output logic [XLEN-1:0]   retire_rd_val,
+  output logic              retire_frd_we
 );
   logic [XLEN-1:0] imem [0:IMEM_WORDS-1];
   logic [XLEN-1:0] dram [0:DRAM_WORDS-1];
 
   logic [XLEN-1:0] imem_addr, imem_rdata;
   logic [XLEN-1:0] dmem_addr, dmem_wdata, dmem_rdata;
-  logic            dmem_re, dmem_we;
+  logic            imem_en, dmem_re, dmem_we;
   logic [3:0]      dmem_be;
 
   logic [63:0] mtime, mtimecmp;
@@ -64,13 +65,13 @@ module mist_fe_soc
 
   mist_fe_core u_core (
     .clk(clk), .rst(core_rst),
-    .imem_addr(imem_addr), .imem_rdata(imem_rdata),
+    .imem_addr(imem_addr), .imem_en(imem_en), .imem_rdata(imem_rdata),
     .dmem_addr(dmem_addr), .dmem_re(dmem_re), .dmem_we(dmem_we),
     .dmem_be(dmem_be), .dmem_wdata(dmem_wdata), .dmem_rdata(dmem_rdata),
-    .irq_timer(irq_timer_w), .irq_soft(irq_soft_w), .irq_ext(1'b0),
+    .irq_timer(irq_timer_w), .irq_soft(irq_soft_w), .irq_ext(1'b0), .mem_stall(1'b0),
     .retire_valid(retire_valid), .retire_pc(retire_pc),
     .retire_instr(retire_instr), .retire_rd_we(retire_rd_we),
-    .retire_rd(retire_rd), .retire_rd_val(retire_rd_val),
+    .retire_rd(retire_rd), .retire_rd_val(retire_rd_val), .retire_frd_we(retire_frd_we),
     .dbg_haltreq(dbg_haltreq), .dbg_resumereq(dbg_resumereq), .dbg_halted(dbg_halted),
     .dbg_ar_valid(dbg_ar_valid), .dbg_ar_write(dbg_ar_write), .dbg_ar_csr(dbg_ar_csr),
     .dbg_ar_regno(dbg_ar_regno), .dbg_ar_wdata(dbg_ar_wdata),
@@ -91,7 +92,7 @@ module mist_fe_soc
   );
 
   wire [$clog2(IMEM_WORDS)-1:0] imem_idx = imem_addr[$clog2(IMEM_WORDS)+1:2];
-  assign imem_rdata = imem[imem_idx];
+  always_ff @(posedge clk) if (imem_en) imem_rdata <= imem[imem_idx];     // synchronous read
 
   wire in_dram = (dmem_addr >= DRAM_BASE) && (dmem_addr < DRAM_BASE + DRAM_WORDS*4);
   wire [$clog2(DRAM_WORDS)-1:0] dram_idx =
@@ -107,9 +108,10 @@ module mist_fe_soc
         (dmem_addr[15:0]==16'h4004) ? mtimecmp_hi      :
         (dmem_addr[15:0]==16'hBFF8) ? mtime_lo         :
         (dmem_addr[15:0]==16'hBFFC) ? mtime_hi         : 32'h0;
-  assign dmem_rdata = in_dram  ? dram[dram_idx] :
-                      in_clint ? clint_rdata :
-                      in_imem  ? imem[imem_didx] : 32'h0;
+  always_ff @(posedge clk)
+    if (dmem_re) dmem_rdata <= in_dram  ? dram[dram_idx] :
+                               in_clint ? clint_rdata :
+                               in_imem  ? imem[imem_didx] : 32'h0;
 
   logic            tohost_we_r;
   logic [XLEN-1:0] tohost_r;

@@ -29,14 +29,19 @@ static Vfpu_top *d; static bool fault; static uint64_t nfault, shown;
 static u32 rs = 0x1234567; static u32 rnd() { rs ^= rs << 13; rs ^= rs >> 17; rs ^= rs << 5; return rs; }
 static void tick() { d->clk = 0; d->eval(); d->clk = 1; d->eval(); }
 
-static int run(int op, int rm, u32 a, u32 b, u32 c, u32 &y, int &f) {   // returns cycles start to done
+static int run(int op, int rm, u32 a, u32 b, u32 c, u32 &y, int &f) {   // returns cycles from the start to the result
   int n = 0;
   if (op == DIV || op == SQRT) {
     d->a = a; d->b = b; d->rm = rm; d->is_sqrt = op == SQRT; d->start = 1; tick(); d->start = 0;
     d->a = rnd(); d->b = rnd(); d->rm = rnd() % 5;                      // operands are latched at the start
     for (n = 1; !d->done && n < 500; n++) tick();
     y = d->dy; f = d->dflags;
-  } else { d->op = op; d->rm = rm; d->a = a; d->b = b; d->c = c; tick(); tick(); y = d->y; f = d->flags; }
+  } else {
+    d->op = op; d->rm = rm; d->a = a; d->b = b; d->c = c; d->load = 1; tick(); d->load = 0; n = d->cycles;
+    d->op = rnd() % 22; d->rm = rnd() % 5; d->a = rnd(); d->b = rnd(); d->c = rnd();      // the operands are registered
+    for (int i = 1; i < n; i++) tick();                                                   // cycle n: the result is there
+    y = d->y; f = d->flags;
+  }
   if (fault && ++nfault % 1000 == 0) y ^= 1;
   return n;
 }
@@ -104,7 +109,7 @@ static bool misc(long count) {
   return ok;
 }
 int main(int c, char **v) {
-  fault = getenv("FAULT"); d = new Vfpu_top; d->rst = 1; d->start = 0; tick(); tick(); d->rst = 0; tick();
+  fault = getenv("FAULT"); d = new Vfpu_top; d->rst = 1; d->start = d->load = 0; tick(); tick(); d->rst = 0; tick();
   bool ok = false;
   if (c == 4 && !strcmp(v[1], "tf")) ok = tf(v[2], atoi(v[3]));
   else if (c == 2 && !strcmp(v[1], "vec")) ok = vec();
