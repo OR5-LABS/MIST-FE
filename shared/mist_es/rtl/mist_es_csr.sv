@@ -208,21 +208,21 @@ module mist_es_csr
     logic [63:0] cnt [0:HPM-1];
     logic [5:0]  sel [0:HPM-1];
     logic [HPM-1:0] we_l, we_h;
-    logic        ret_q;
+    logic [HPM-1:0] ret_q;                 // an instruction that counts has finished in the cycle before
     wire  [4:0]  n   = csr_addr[4:0] - 5'd3;
     wire         has = (csr_addr[4:0] >= 5'd3) && (int'(n) < HPM);
     wire         is_l = has && (csr_addr[11:5] == 7'b1011000), is_h = has && (csr_addr[11:5] == 7'b1011100), is_e = has && (csr_addr[11:5] == 7'b0011001);
     localparam int W = (HPM > 1) ? $clog2(HPM) : 1;
     assign hpm_rdata = is_l ? cnt[n[W-1:0]][31:0] : is_h ? cnt[n[W-1:0]][63:32] : is_e ? {26'd0, sel[n[W-1:0]]} : '0;
     always_ff @(posedge clk) begin
-      ret_q <= !rst && retire;
       for (int i = 0; i < HPM; i++) begin
+        ret_q[i] <= !rst && retire && (sel[i] == 6'd2);
         we_l[i] <= !rst && csr_we && is_l && (int'(n) == i);
         we_h[i] <= !rst && csr_we && is_h && (int'(n) == i);
         if (rst) begin cnt[i] <= '0; sel[i] <= '0; end
         else begin
           cnt[i] <= {we_h[i] ? cnt_wdata : cnt[i][63:32], we_l[i] ? cnt_wdata : cnt[i][31:0]} +
-                    64'(!(we_l[i] | we_h[i]) && ((sel[i] == 6'd1 && !stop) || (sel[i] == 6'd2 && ret_q)));
+                    64'(!(we_l[i] | we_h[i]) && ((sel[i] == 6'd1 && !stop) || ret_q[i]));
           if (csr_we && is_e && (int'(n) == i)) sel[i] <= csr_wdata[5:0];
         end
       end

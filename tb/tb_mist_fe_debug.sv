@@ -147,6 +147,25 @@ module tb_mist_fe_debug;
     dmi_read(DATA0, v);
     check("fpr f5 wr/rd", v, 32'h4048_F5C3);
 
+    dmi_write(COMMAND, arcmd(1'b0, 16'h1005));       // x5 has the same number and is not changed
+    dmi_read(DATA0, v);
+    check("gpr x5 unchanged", v, 32'd0);
+    dmi_write(DATA0, 32'hC2F6_E979);                 // f0 is an ordinary register
+    dmi_write(COMMAND, arcmd(1'b1, 16'h1020));
+    dmi_write(COMMAND, arcmd(1'b0, 16'h1020));
+    dmi_read(DATA0, v);
+    check("fpr f0 wr/rd", v, 32'hC2F6_E979);
+    dmi_write(DATA0, 32'h0000_0065);                 // fcsr = frm 3, fflags 5
+    dmi_write(COMMAND, arcmd(1'b1, 16'h0003));
+    dmi_write(COMMAND, arcmd(1'b0, 16'h0002));
+    dmi_read(DATA0, v);
+    check("frm after fcsr write", v, 32'd3);
+    dmi_write(DATA0, 32'h0000_0012);
+    dmi_write(COMMAND, arcmd(1'b1, 16'h0001));
+    dmi_write(COMMAND, arcmd(1'b0, 16'h0003));
+    dmi_read(DATA0, v);
+    check("fcsr after fflags write", v, 32'h72);
+
     // (7) System Bus Access: write a DRAM word, read it back
     dmi_write(SBADDR0, 32'h8000_7000);
     dmi_write(SBDATA0, 32'hCAFE_F00D);

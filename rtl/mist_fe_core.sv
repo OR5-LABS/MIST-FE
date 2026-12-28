@@ -78,7 +78,7 @@ module mist_fe_core
   wire [31:0] v_instr, v_rs1, v_rd_val, frs2, wr_val, core_rdata, dbg_fpr, dbg_fcsr;
   wire [4:0]  wr_rd;
 
-  mist_es_core #(.RESET_PC(RESET_PC), .SECURE(1'b0), .ATOMIC(1'b1), .FPU(1'b1), .RVC(1'b0), .HPM(4), .M_ONLY(1'b1)) u_core (
+  mist_es_core #(.RESET_PC(RESET_PC), .SECURE(1'b0), .ATOMIC(1'b1), .FPU(1'b1), .RVC(1'b0), .HPM(4), .M_ONLY(1'b1), .EBREAK_TVAL(1'b0)) u_core (
     .clk, .rst, .imem_addr, .imem_en, .imem_rdata, .dmem_addr, .dmem_re, .dmem_we, .dmem_be, .dmem_wdata, .dmem_rdata,
     .irq_timer, .irq_soft, .irq_ext, .mem_stall,
     .retire_valid, .retire_pc, .retire_instr, .retire_rd_we, .retire_rd, .retire_rd_val, .retire_frd_we, .wr_we(), .wr_rd, .wr_val, .wr_fwe,

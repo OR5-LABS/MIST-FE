@@ -1,6 +1,6 @@
 // priv_test.S - directed, self-checking test of the machine-mode rules around the FPU:
 // mstatus.FS, fflags of register moves, CSR access rights and fields, misaligned atomics,
-// WFI, reserved encodings and the instruction counter.
+// WFI, reserved encodings, counters, misaligned jumps and misaligned FP memory accesses.
 // Writes 1 to tohost on PASS, else the failing test number (>= 2).
     .option norvc
     .section .text.init, "ax"
@@ -180,7 +180,105 @@ _start:
     sub  t3, t3, t2
     CHECK t3, 1
 
-    // 37: with timer and software interrupt pending, software comes first
+    // 37 to 46: a jump or taken branch to an address that is not a multiple of 4 traps, writes no
+    // register, and mtval has the target. A branch that is not taken does not trap.
+    li   t4, 77
+    EXPECT 0
+    .word 0x00200eef             // jal t4, .+2
+    TRAPPED
+    CHECK t4, 77
+    csrr t3, mtval
+    csrr t5, mepc                // moved on by the handler
+    sub  t3, t3, t5
+    CHECK t3, -2
+    la   t2, handler + 2
+    EXPECT 0
+    jalr t4, 1(t2)               // bit 0 is dropped, bit 1 stays
+    TRAPPED
+    CHECK t4, 77
+    csrr t3, mtval
+    sub  t3, t3, t2
+    CHECK t3, 0
+    EXPECT 0
+    .word 0x00000163             // beq x0, x0, .+2
+    TRAPPED
+    EXPECT 0
+    .word 0x00001163             // bne x0, x0, .+2
+    CHECK s1, 0
+    li   s0, -1
+
+    // the programmable counters: event 2 counts instructions, 1 cycles, 0 nothing; both halves can be written
+    csrw mhpmevent3, 2
+    csrw mhpmcounter3, x0
+    csrr t2, mhpmcounter3
+    CHECK t2, 0
+    csrr t2, mhpmcounter3
+    csrr t3, minstret
+    csrr t4, mhpmcounter3
+    sub  t4, t4, t2
+    CHECK t4, 2
+    csrw mhpmcounter3h, 5
+    csrr t2, mhpmcounter3h
+    CHECK t2, 5
+    csrw mhpmevent6, 1
+    csrr t2, mhpmcounter6
+    csrr t3, mcycle
+    csrr t4, mhpmcounter6
+    csrr t5, mcycle
+    sub  t4, t4, t2
+    sub  t5, t5, t3
+    sub  t4, t4, t5
+    CHECK t4, 0
+    csrw mhpmevent6, x0
+    csrr t2, mhpmcounter6
+    nop
+    csrr t3, mhpmcounter6
+    sub  t3, t3, t2
+    CHECK t3, 0
+    csrr t2, mhpmevent3
+    CHECK t2, 2
+    csrw mhpmcounter7, t0        // no hardware behind it
+    csrr t2, mhpmcounter7
+    CHECK t2, 0
+
+    // no trigger: tselect, tdata1 and tdata2 read as zero. mcounteren needs user mode
+    csrw 0x7a0, t0
+    csrr t2, 0x7a0
+    CHECK t2, 0
+    csrr t2, 0x7a1
+    CHECK t2, 0
+    EXPECT 2
+    csrr t2, mcounteren
+    TRAPPED
+
+    // fcsr: frm and fflags are its fields; a flag stays set until it is written; conversions and compares set flags
+    csrw fcsr, x0
+    csrwi frm, 3
+    li   t2, 0x7f800001
+    fmv.w.x f1, t2
+    flt.s t2, f1, f1             // NV
+    csrr t3, fcsr
+    CHECK t3, 0x70
+    csrci fflags, 16
+    li   t2, 0x01000001
+    fcvt.s.w f2, t2              // NX, rounded up
+    fmv.x.w t2, f2
+    CHECK t2, 0x4b800001
+    csrr t3, fcsr
+    CHECK t3, 0x61
+    csrw fcsr, x0
+
+    // misaligned FLW and FSW complete in hardware
+    la   a2, word
+    flw  f3, 0(a2)
+    fsw  f3, 5(a2)
+    lw   t2, 5(a2)
+    CHECK t2, 0x12345678
+    flw  f4, 5(a2)
+    fmv.x.w t2, f4
+    CHECK t2, 0x12345678
+
+    // last: with timer and software interrupt pending, software comes first
     li   t2, 0x02000000
     li   t3, 1
     sw   t3, 0(t2)               // msip
@@ -194,7 +292,7 @@ _start:
     csrsi mstatus, 8
     nop
     nop
-    li   a0, 37                  // no interrupt was taken
+    addi a0, a0, 1               // no interrupt was taken
     j    fail
 irq:
     csrr t3, mcause
@@ -217,4 +315,4 @@ handler:                         // counts the expected cause in s1, fails on an
     mret
     .align 2
 word:
-    .word 0x12345678
+    .word 0x12345678, 0, 0, 0

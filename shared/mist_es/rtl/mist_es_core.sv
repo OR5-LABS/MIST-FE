@@ -44,7 +44,8 @@ module mist_es_core
   parameter bit RVC    = 1'b1,     // compressed instructions; 0: a jump to an address that is not a multiple of 4 traps
   parameter int HPM    = 0,        // counters from mhpmcounter3 on
   // CSR list of a hart without U mode: no mcounteren, menvcfg, mseccfg; tselect, tdata1, tdata2 read as zero
-  parameter bit M_ONLY = 1'b0
+  parameter bit M_ONLY = 1'b0,
+  parameter bit EBREAK_TVAL = 1'b1 // mtval of an EBREAK: 1 its address, 0 zero (the specification allows both)
 )(
   input  logic              clk,
   input  logic              rst,
@@ -420,7 +421,7 @@ module mist_es_core
   wire [XLEN-1:0] tr_tval = (tr_irq || tr_cause[3])            ? 32'b0 :                 // interrupt, ECALL
                             (tr_cause == CAUSE_ILLEGAL)        ? instr :
                             (!RVC && tr_cause == 4'd0)         ? (d_is_jalr ? {ea_q[XLEN-1:1], 1'b0} : target) :
-                            (tr_cause == CAUSE_BREAKPOINT || (tr_cause == 4'd1 && !if_second)) ? pc :
+                            (tr_cause == CAUSE_BREAKPOINT || (tr_cause == 4'd1 && !if_second)) ? ((EBREAK_TVAL || tr_cause == 4'd1) ? pc : 32'b0) :
                                                                  {ea_q[XLEN-1:2], (if_second && tr_cause[0]) ? 2'b00 : ea_q[1:0]};
   logic [XLEN-1:0] mtvec_w, mepc_w;
   logic [XLEN-1:0] next_pc;           // PC after the instruction (set below)

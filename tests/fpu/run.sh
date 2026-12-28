@@ -3,6 +3,7 @@
 #
 #   tests/fpu/run.sh                 the stored vectors (tests/fpu/vectors.txt.gz)
 #   TF=<dir> tests/fpu/run.sh full   level 1 of testfloat_gen, every operation and rounding mode
+#   TF=<dir> tests/fpu/run.sh part <operation> <rm>   one part of it, with the bench that is already built
 #   TF=<dir> tests/fpu/run.sh store  regenerate the stored vectors
 #
 # TF is the build directory of TestFloat (https://github.com/ucb-bar/berkeley-testfloat-3, with
@@ -18,6 +19,7 @@ gen() {  # operation rm
   local f=$1 x=; case $f in *_fm*|*_fn*) f=f32_mulAdd;; f32_to_*) x=-exact;; esac
   "$TF/testfloat_gen" -level 1 -seed 1 -tininessafter "-r${RMS[$2]}" $x $f 2>/dev/null
 }
+if [ "$mode" = part ]; then gen $2 $3 | "$OBJ/tb_fpu" tf $2 $3; exit; fi
 if [ "$mode" = store ]; then   # an even sample of level 1, 640 vectors at most for each operation and mode
   for f in $two $fused $cmp; do for r in 0 1 2 3 4; do
     case " $cmp " in *" $f "*) [ $r = 0 ] || continue;; esac
