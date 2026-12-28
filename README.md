@@ -47,13 +47,28 @@ A compact **RV32IMAF** core with a single-precision FPU, for embedded control, e
 
 ## Performance
 
-@@PERF@@
+Measured in simulation of the benchmark design for the Arty A7-100T, code and data in on-chip block RAM, GCC 14.2.0. CoreMark uses the unmodified EEMBC sources; Dhrystone is built without inlining. A run on the board at 100 MHz is still to be done.
+
+| Benchmark | Score |
+| :--- | :---: |
+| CoreMark, `rv32im` (10 iterations) | 1.842 CoreMark/MHz |
+| Dhrystone 2.1 (2,000 runs) | 0.753 DMIPS/MHz |
+
+Steps to reproduce the scores: [fpga/arty_bench/](fpga/arty_bench/).
 
 ---
 
 ## FPGA Implementation
 
-@@FPGA@@
+Core only, placed and routed in the benchmark design with AMD Vivado 2023.2 for the Artix-7 `xc7a100tcsg324-1` (slowest speed grade).
+
+| | |
+| :--- | :---: |
+| Clock (timing met) | 100 MHz |
+| LUTs | 4,146 |
+| Registers | 1,910 |
+| DSP blocks | 6 |
+| Block RAM | 0 |
 
 ---
 
@@ -61,7 +76,10 @@ A compact **RV32IMAF** core with a single-precision FPU, for embedded control, e
 
 | Method | Result |
 | :--- | :--- |
-@@VERIF@@
+| RISC-V architecture tests (`riscv-arch-test`, Sail reference) | **201 / 201** |
+| Berkeley TestFloat vectors, all rounding modes | @@TF@@, 0 wrong |
+| Random programs with FP instructions and interrupts compared with Spike | @@SP@@ instructions, 0 differences |
+| Upstream `riscv-tests` | 87 / 88; the other one tests memory protection |
 
 Details: [tests.md](tests.md).
 
