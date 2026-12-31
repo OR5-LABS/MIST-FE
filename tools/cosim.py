@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Co-simulation harness: diff the MIST-ES RTL retire trace against the
+"""Co-simulation harness: diff the MIST-FE RTL retire trace against the
 golden RV32IM ISA model, instruction by instruction.
 
   python tools/cosim.py --hex programs/build/smoke.hex \
-      --sim sim/tb_mist_es
+      --sim sim/tb_mist_fe
 
-Exit code 0 = traces match (RTL is ISA-correct); non-zero = mismatch.
+Exit code 0 = traces match; non-zero = mismatch.
 """
 import argparse, os, re, subprocess, sys
 
@@ -66,7 +66,7 @@ def main():
         if abs(len(rtl) - len(gold)) > 1:
             sys.exit(2)
 
-    print(f"[cosim] MATCH — {n} retires identical. RTL is ISA-correct.")
+    print(f"[cosim] MATCH — {n} retires identical.")
     sys.exit(0)
 
 if __name__ == "__main__":

@@ -76,7 +76,7 @@ _start:
     csrr t3, fcsr
     CHECK t3, 0
 
-    // 12, 13: CSRs that do not exist; 14, 15: read-only CSRs can be read but not written
+    // 12, 13: undefined CSRs trap; 14, 15: read-only CSRs can be read but not written
     EXPECT 2
     csrr t3, 0x3a0               // pmpcfg0
     TRAPPED

@@ -1,7 +1,7 @@
 // ============================================================================
 // tb_mist_fe_debug.sv — self-checking JTAG / RISC-V Debug-Module testbench for the
-// RV32IMF MIST-FE core. Bit-bangs the JTAG TAP exactly as OpenOCD would:
-//   1. read IDCODE ("MIST-FE")
+// RV32IMAF MIST-FE core. Drives the JTAG pins of the SoC:
+//   1. read IDCODE ("MIST" with bit 0 set)
 //   2. dmactive, haltreq → poll dmstatus.allhalted
 //   3. read GPR x1 (loop counter, must be progressing)
 //   4. read CSR misa (0x40001121 = RV32IMAF) + dpc (local debug CSR)

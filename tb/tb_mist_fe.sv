@@ -1,7 +1,7 @@
 // ============================================================================
-// tb_mist_fe.sv — Self-checking testbench for mist_fe_soc (RV32IMF).
-//   vvp sim/tb_mist_fe +IMEM=<hex>            (PASS = store 1 to tohost 0x2000_0000)
-//   vvp sim/tb_mist_fe +IMEM=... +TRACE=1     (retire trace for co-sim)
+// tb_mist_fe.sv — Self-checking testbench for mist_fe_soc (RV32IMAF).
+//   sim/tb_mist_fe +IMEM=<hex>            (PASS = store 1 to tohost 0x2000_0000)
+//   sim/tb_mist_fe +IMEM=... +TRACE=1     (retire trace for co-sim)
 // ============================================================================
 `timescale 1ns/1ps
 

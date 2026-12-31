@@ -1,7 +1,7 @@
 # Tests of MIST-FE against reference models
 
 `./run_tests.sh` in the main directory runs the regression. The set-ups here compare the core with TestFloat, the Sail reference
-model and Spike. They are directed and random tests, not a proof. Results are in `results/`, with the commit they belong to.
+model and Spike.
 
 | Path | Purpose |
 | :--- | :--- |

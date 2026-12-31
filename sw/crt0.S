@@ -1,5 +1,5 @@
 /* ============================================================================
- * crt0.S — Bare-metal startup for MIST-FE benchmark targets (RV32IMF).
+ * crt0.S — Bare-metal startup for C programs on MIST-FE (RV32IMAF).
  *
  * Memory layout (bench.ld):
  *   IMEM  0x00000000  code + rodata + .data LMA (load image)

@@ -1,13 +1,12 @@
 // ============================================================================
 // tb_mist_fe_rvfi.sv — self-checking RVFI (RISC-V Formal Interface) testbench for
-// the RV32IMF MIST-FE core. Drives a program and checks the fundamental
-// riscv-formal invariants on mist_fe_core's RVFI port:
+// the RV32IMAF MIST-FE core. Runs a program and checks these rules on the RVFI port of
+// mist_fe_core in simulation:
 //   1. rvfi_order is contiguous (increments by exactly 1 per retire).
 //   2. PC consistency: rvfi_pc_wdata[n] == rvfi_pc_rdata[n+1].
 //   3. rvfi_insn is never x; x0 writes carry wdata==0.
 // Reports RVFI: PASS / RVFI: FAIL.
-//   iverilog -g2012 -DRISCV_FORMAL ... tb/tb_mist_fe_rvfi.sv
-//   vvp sim/tb_mist_fe_rvfi +IMEM=build/fp_test.hex
+//   ./build.sh rvfi, or sim/tb_mist_fe_rvfi +IMEM=programs/build/smoke.hex
 // ============================================================================
 `timescale 1ns/1ps
 

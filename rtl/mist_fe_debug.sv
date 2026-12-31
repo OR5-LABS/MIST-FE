@@ -1,9 +1,8 @@
 // ============================================================================
 // mist_fe_debug.sv — RISC-V External Debug (Debug Spec 0.13.2) for MIST-FE.
 //
-// Provides what PicoRV32 (only a partial/custom debug port) and a base SERV do
-// not ship by default: a *standard* Debug Transport Module (JTAG DTM) + Debug
-// Module (DM) that OpenOCD + GDB drive out of the box.
+// A Debug Transport Module (JTAG DTM) and Debug Module (DM) with the registers below.
+// Tested in simulation (tb/tb_mist_fe_debug.sv).
 //
 //   JTAG TAP (IDCODE / DTMCS / DMI / BYPASS)
 //     └─ DMI  →  Debug Module registers
@@ -180,7 +179,7 @@ module mist_fe_debug #(
       1'b0,                 // impebreak
       2'd0,
       resumeack, resumeack, // allresumeack / anyresumeack  [17:16]
-      2'd0,                 // havereset (allhavereset/anyhavereset) [15:14] (simplified)
+      2'd0,                 // havereset (allhavereset/anyhavereset) [15:14]: read 0
       1'b0,1'b0,
      ~dbg_halted, ~dbg_halted, // allrunning/anyrunning [11:10]
       dbg_halted, dbg_halted,  // allhalted/anyhalted   [9:8]

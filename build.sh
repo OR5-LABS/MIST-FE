@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ============================================================================
-# build.sh — build & run MIST-FE (multi-cycle RV32IMAF) under Verilator.
+# build.sh — build & run MIST-FE (multi-cycle RV32IMAF_Zicsr_Zifencei) under Verilator.
 #
 #   ./build.sh [all|sim|cosim|fptest|roundtest|privtest|fpu|rvfi|debug|clean]
 #
