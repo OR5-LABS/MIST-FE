@@ -250,18 +250,7 @@ blocks. Timing exception: the asynchronous reset button.
 | Main round | 5.036 | 14.2.0 | `f4049b9` | 8 / 8 |
 | Versions of the GitHub workflow (Ubuntu 24.04) | 5.020 | 13.2 | `5779406` | 8 / 8 |
 
-## 14. Errors found and fixed
-
-| Error | Found by | Fixed in |
-| :--- | :--- | :---: |
-| `FMUL.S` with a subnormal operand gave wrong products | Reference vectors | `6d2781a` |
-| Subnormal results and flags of the FPU | TestFloat, architecture tests | `9691b01` |
-| Trap rules, CSR fields, `mstatus.FS`, alignment of atomics: 133 of 201 architecture tests passed before the FPU and core corrections, 201 after | Architecture tests | `7a89ad6` |
-| A jump to an address that is not a multiple of 4 did not trap | `riscv-tests` | `0cbe056` |
-| `mcycle` and `minstret` could not be written; `mstatus.MPP` accepted other modes | `riscv-tests` | `0cbe056` |
-| Stores to the program memory of the small SoC were dropped | `riscv-tests` | `0cbe056` |
-
-## 15. Reproducing the results
+## 14. Reproducing the results
 
 ```bash
 ./run_tests.sh                                                      # regression

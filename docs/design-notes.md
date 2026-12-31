@@ -16,7 +16,7 @@ these parameters:
 | `M_ONLY` | 1 | CSR list of a hart with machine mode; `tselect`, `tdata1`, `tdata2` read as zero |
 | `EBREAK_TVAL` | 0 | `mtval` is 0 after an EBREAK |
 
-The defaults of the new parameters keep the shared core as other cores use it.
+The defaults of these parameters keep the shared core as other cores use it.
 
 **Memory interface.** Memories are synchronous. A cycle with `imem_en` or `dmem_re` = 1 presents an address, and the data is used in the
 next cycle. `dmem_we` writes at the end of its cycle. With `mem_stall` = 1 the core waits, presents nothing new, and takes read data in the

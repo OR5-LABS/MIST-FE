@@ -137,7 +137,7 @@ module mist_fe_soc
       if (in_dram) dram[dram_idx] <= merged_word;
       // the low region is one unified RAM: the core fetches from it, reads
       // .rodata out of it and (like the debug module's system-bus port below)
-      // may also write it. Stores there used to be dropped silently.
+      // may also write it.
       else if (in_imem) imem[imem_didx] <= merged_word;
       else if (in_clint) begin
         if (dmem_addr[15:0]==16'h0000) msip           <= dmem_wdata[0];
