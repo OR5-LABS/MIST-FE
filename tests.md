@@ -4,7 +4,7 @@ MIST-FE is a multi-cycle RV32IMAF core with a single-precision floating-point un
 
 | | |
 | :--- | :--- |
-| Tested RTL | commit `f4049b9` |
+| Tested RTL | commit `f4049b9`; later commits change comments, the ID register `marchid`, which reads zero, and the debug module outside the core |
 | Simulator | Verilator 5.036 |
 | Compiler | xPack GCC 14.2.0; GCC 15 for the architecture tests |
 | Reference models | Spike `7d673bd`, Sail RISC-V model 0.17.1, Berkeley TestFloat 3e |
@@ -39,7 +39,7 @@ MIST-FE is a multi-cycle RV32IMAF core with a single-precision floating-point un
 | `build.sh privtest` | `mstatus.FS`, CSR rules, counters, jumps, misaligned accesses | 1 | 0 | pass |
 | `build.sh fpu` | 40,191 stored TestFloat vectors, 600,000 operations against a model | 1 | 0 | pass |
 | `build.sh rvfi` | RVFI trace: order numbers, PC chain, writes to `x0` | 1 | 0 | pass |
-| `build.sh debug` | JTAG transport and debug module | 1 | 0 | pass |
+| `build.sh debug` | JTAG transport and debug module, block access and error reports included | 1 | 0 | pass |
 
 ## 3. Directed tests
 
